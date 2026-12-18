@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         42monkey
 // @namespace    42monkey
-// @version      1.1.2
+// @version      1.2.0
 // @description  Masque des blocs de l'accueil de l'intra 42 et ajoute un bloc présence.
 // @updateURL    https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
@@ -62,7 +62,6 @@ html:is([data-mk-hide~="left-column"], [data-mk-hide~="right-column"])
   font-size: 0.875rem;
 }
 #mk-presence .mk-body { display: flex; flex-direction: column; gap: 0.25rem; }
-#mk-presence .mk-week { margin-top: 0.5rem; }
 #mk-presence .mk-bar {
   height: 8px;
   margin: 0.25rem 0;
@@ -138,12 +137,6 @@ function loadHidden() {
 
 // --- Bloc présence -------------------------------------------------------
 
-const addDays = (iso, n) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
-
 function todayIn(timeZone) {
   const parts = new Intl.DateTimeFormat("en", {
     timeZone, year: "numeric", month: "2-digit", day: "2-digit",
@@ -160,7 +153,8 @@ function secondsBetween(days, from, to) {
 
 function formatHours(seconds) {
   const minutes = Math.floor(seconds / 60);
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)}h${rest ? String(rest).padStart(2, "0") : ""}`;
 }
 
 function el(tag, className, text) {
@@ -197,29 +191,22 @@ goalInput.addEventListener("input", () => {
   if (attendance) showAttendance(attendance);
 });
 
-// Semaine en cours, du lundi au dimanche ; aujourd'hui compte dans les jours restants.
-function goalNodes(days, today) {
-  const goal = (Number(goalInput.value) || 0) * 3600;
-  if (goal <= 0) return [];
-  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
-  const monday = addDays(today, -weekday);
-  const done = secondsBetween(days, monday, addDays(monday, 6));
-  const daysLeft = 7 - weekday;
+// Objectif hebdomadaire ramené au mois ; aujourd'hui compte dans les jours restants.
+function monthlyGoal(daysInMonth) {
+  return Math.max(0, Number(goalInput.value) || 0) * 3600 * daysInMonth / 7;
+}
+
+function goalNodes(done, goal, daysLeft) {
   const toMinute = (seconds) => Math.ceil(seconds / 60) * 60;
   const remaining = toMinute(Math.max(0, goal - done));
-
   const bar = el("div", "mk-bar");
   const fill = el("div");
   fill.style.width = `${Math.min(100, (done / goal) * 100)}%`;
   bar.append(fill);
-  const nodes = [el("p", "mk-week", `Cette semaine : ${formatHours(done)} / ${formatHours(goal)}`), bar];
-  if (remaining === 0) return [...nodes, el("p", "mk-muted", "Objectif atteint 🎉")];
-  const left = daysLeft > 1 ? `${daysLeft} jours restants` : "dernier jour";
-  return [
-    ...nodes,
-    el("p", "mk-muted", `Encore ${formatHours(remaining)} · ${left}, aujourd'hui compris`),
-    el("p", "", `Moyenne : ${formatHours(toMinute(remaining / daysLeft))} / jour`),
-  ];
+  const text = remaining === 0
+    ? "Objectif atteint 🎉"
+    : `Restant : ${formatHours(remaining)}, ${daysLeft} jour${daysLeft > 1 ? "s" : ""}, ${formatHours(toMinute(remaining / daysLeft))}/jour`;
+  return [bar, el("p", "mk-muted", text)];
 }
 
 function showMessage(text) {
@@ -230,17 +217,18 @@ function showAttendance(data) {
   attendance = data;
   const { days, timezone } = data;
   const today = todayIn(timezone);
-  const [year, month] = today.split("-").map(Number);
+  const [year, month, day] = today.split("-").map(Number);
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const prefix = today.slice(0, 8);
   const seconds = secondsBetween(days, `${prefix}01`, `${prefix}${lastDay}`);
+  const goal = monthlyGoal(lastDay);
   const monthName = new Intl.DateTimeFormat("fr", { month: "long", timeZone: "UTC" })
     .format(new Date(`${today}T00:00:00Z`));
 
   body.replaceChildren(
     el("p", "mk-muted", `Du 1er au ${lastDay} ${monthName}`),
-    el("p", "mk-total", formatHours(seconds)),
-    ...goalNodes(days, today),
+    el("p", "mk-total", goal ? `${formatHours(seconds)}/${formatHours(goal)}` : formatHours(seconds)),
+    ...(goal ? goalNodes(seconds, goal, lastDay - day + 1) : []),
   );
 }
 
