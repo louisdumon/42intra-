@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         42monkey
 // @namespace    42monkey
-// @version      1.6.0
+// @version      1.6.1
 // @description  Masque des blocs de l'accueil de l'intra 42 et ajoute présence, ratio de reviews, tuiles et thèmes.
 // @updateURL    https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
@@ -21,6 +21,13 @@ if (location.hostname === "code.42.tech") {
   location.replace("https://intra.42.tech/student/home");
   return;
 }
+
+// Script installé en double : une seule instance s'affiche, sinon les blocs se superposent.
+if (document.documentElement.hasAttribute("data-mk-running")) {
+  console.warn("[42monkey] script installé en double : supprime une des copies dans Tampermonkey.");
+  return;
+}
+document.documentElement.setAttribute("data-mk-running", "");
 
 const STORAGE_KEY = "42monkey-hidden";
 const GOAL_KEY = "42monkey-weekly-goal"; // heures par semaine, 0 = désactivé
