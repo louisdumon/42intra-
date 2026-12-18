@@ -1,6 +1,6 @@
 # 42intra-
 
-Userscript Tampermonkey pour l'accueil de l'intra 42 : masque des blocs et ajoute un bloc présence avec objectif hebdomadaire.
+Userscript Tampermonkey pour l'accueil de l'intra 42 : masque des blocs et ajoute un bloc présence avec objectif hebdomadaire et un ratio de reviews.
 
 **Installation :** ouvrir [42monkey.user.js](https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js) avec Tampermonkey installé.
 

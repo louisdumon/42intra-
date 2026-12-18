@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         42monkey
 // @namespace    42monkey
-// @version      1.3.0
-// @description  Masque des blocs de l'accueil de l'intra 42 et ajoute un bloc présence.
+// @version      1.4.0
+// @description  Masque des blocs de l'accueil de l'intra 42 et ajoute présence et ratio de reviews.
 // @updateURL    https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @match        https://intra.42.tech/*
@@ -19,13 +19,16 @@ const GOAL_KEY = "42monkey-weekly-goal"; // heures par semaine, 0 = désactivé
 const SCRIPT_URL = "https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js";
 const VERSION = GM_info.script.version;
 const BLOCKS = {
-  presence: "Présence",
   todo: "Action required",
   wins: "Wins",
   "coming-up": "Coming up",
   suggestions: "Suggestions",
   wip: "In progress",
   hero: "Bannière d'accueil",
+};
+const MODULES = {
+  presence: "Présence",
+  reviews: "Ratio de reviews",
 };
 
 const CSS_TEXT = `
@@ -36,6 +39,7 @@ html[data-mk-hide~="wip"] [data-tour="home-wip"],
 html[data-mk-hide~="todo"] [data-tour="home-todo"],
 html[data-mk-hide~="wins"] [data-tour="home-wins"],
 html[data-mk-hide~="presence"] #mk-presence,
+html[data-mk-hide~="reviews"] #mk-reviews,
 html[data-mk-hide~="left-column"] div:has(> [data-tour="home-wip"]),
 html[data-mk-hide~="right-column"] div:has(> [data-tour="home-wins"]),
 /* Bannière : le plus grand conteneur de la planète qui ne contient pas les autres blocs */
@@ -50,10 +54,10 @@ html:is([data-mk-hide~="left-column"], [data-mk-hide~="right-column"])
   grid-template-columns: minmax(0, 1fr) !important;
 }
 
-#mk-presence { display: flex; flex-direction: column; gap: 1rem; width: 100%; }
-#mk-presence p { margin: 0; }
-#mk-presence .mk-title { margin: 0; font-size: 1rem; font-weight: 700; }
-#mk-presence .mk-card {
+.mk-module { display: flex; flex-direction: column; gap: 1rem; width: 100%; }
+.mk-module p { margin: 0; }
+.mk-module .mk-title { margin: 0; font-size: 1rem; font-weight: 700; }
+.mk-module .mk-card {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -63,19 +67,19 @@ html:is([data-mk-hide~="left-column"], [data-mk-hide~="right-column"])
   background: color-mix(in srgb, currentColor 4%, transparent);
   font-size: 0.875rem;
 }
-#mk-presence .mk-body { display: flex; flex-direction: column; gap: 0.25rem; }
-#mk-presence .mk-bar {
+.mk-module .mk-body { display: flex; flex-direction: column; gap: 0.25rem; }
+.mk-module .mk-bar {
   height: 8px;
   margin: 0.25rem 0;
   overflow: hidden;
   border-radius: 4px;
   background: color-mix(in srgb, currentColor 15%, transparent);
 }
-#mk-presence .mk-bar > div { height: 100%; border-radius: 4px; background: #6388e3; }
-#mk-presence .mk-goal { margin-top: 0.5rem; font-size: 0.75rem; }
-#mk-presence .mk-goal summary { list-style: none; cursor: pointer; }
-#mk-presence .mk-goal label { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
-#mk-presence .mk-goal input {
+.mk-module .mk-bar > div { height: 100%; border-radius: 4px; background: #6388e3; }
+.mk-module .mk-goal { margin-top: 0.5rem; font-size: 0.75rem; }
+.mk-module .mk-goal summary { list-style: none; cursor: pointer; }
+.mk-module .mk-goal label { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.mk-module .mk-goal input {
   width: 5rem;
   padding: 0.25rem 0.5rem;
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
@@ -83,8 +87,8 @@ html:is([data-mk-hide~="left-column"], [data-mk-hide~="right-column"])
   background: transparent;
   color: inherit;
 }
-#mk-presence .mk-muted { opacity: 0.65; }
-#mk-presence .mk-total { font-size: 2rem; font-weight: 700; line-height: 1.2; }
+.mk-module .mk-muted { opacity: 0.65; }
+.mk-module .mk-total { font-size: 2rem; font-weight: 700; line-height: 1.2; }
 
 #mk-settings { position: fixed; right: 16px; bottom: 16px; z-index: 50; color: #fff; font-size: 14px; }
 html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
@@ -111,6 +115,7 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
   background: #0a1e41;
 }
 #mk-settings label { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
+#mk-settings hr { margin: 8px 0; border: 0; border-top: 1px solid #ffffff40; }
 #mk-settings .mk-update {
   display: block;
   margin-top: 8px;
@@ -125,10 +130,11 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
 #mk-settings input { margin: 0; accent-color: #6388e3; }
 `;
 
-const API = "https://groxy.prod.42.tech/chronos2/learners/attendances/me";
+const ATTENDANCE_URL = "https://groxy.prod.42.tech/chronos2/learners/attendances/me";
+const REVIEWS_URL = "https://groxy.prod.42.tech/adventure/student/me/reviews/done";
 const REFRESH_MS = 5 * 60 * 1000;
 const LEFT = ["coming-up", "suggestions", "wip"];
-const RIGHT = ["presence", "todo", "wins"];
+const RIGHT = ["presence", "reviews", "todo", "wins"];
 
 // --- Blocs masqués -------------------------------------------------------
 
@@ -148,7 +154,50 @@ function loadHidden() {
   }
 }
 
-// --- Bloc présence -------------------------------------------------------
+// --- Modules -------------------------------------------------------------
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+// render(data) renvoie les éléments à afficher dans la carte.
+function createModule(name, url, render) {
+  const section = el("section", "mk-module");
+  section.id = `mk-${name}`;
+  const card = el("div", "mk-card");
+  const body = el("div", "mk-body");
+  card.append(body);
+  section.append(el("h2", "mk-title", MODULES[name]), card);
+
+  let data = null;
+  let lastAttempt = 0;
+  const showMessage = (text) => body.replaceChildren(el("p", "mk-muted", text));
+  const update = () => {
+    if (data) body.replaceChildren(...render(data));
+  };
+  async function refresh() {
+    if (Date.now() - lastAttempt < REFRESH_MS) return;
+    lastAttempt = Date.now();
+    try {
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      data = await res.json();
+      update();
+    } catch (error) {
+      console.error(`[42monkey] ${name} :`, error);
+      showMessage(`Indisponible (${error.message}). Recharge la page.`);
+    }
+  }
+
+  showMessage("Chargement…");
+  return { section, card, update, refresh };
+}
+
+// --- Présence ------------------------------------------------------------
+
 
 function todayIn(timeZone) {
   const parts = new Intl.DateTimeFormat("en", {
@@ -170,18 +219,6 @@ function formatHours(seconds) {
   return `${Math.floor(minutes / 60)}h${rest ? String(rest).padStart(2, "0") : ""}`;
 }
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text) node.textContent = text;
-  return node;
-}
-
-const card = el("section");
-card.id = "mk-presence";
-const box = el("div", "mk-card");
-const body = el("div", "mk-body");
-
 const goalBox = el("details", "mk-goal");
 const goalSummary = el("summary", "mk-muted", "⚙ Objectif");
 const goalLabel = el("label", "", "France Travail");
@@ -195,13 +232,11 @@ goalInput.value = localStorage.getItem(GOAL_KEY) ?? "";
 goalLabel.append(goalInput, "h / semaine");
 goalBox.append(goalSummary, goalLabel);
 
-box.append(body, goalBox);
-card.append(el("h2", "mk-title", "Présence"), box);
-
-let attendance = null;
+const presence = createModule("presence", ATTENDANCE_URL, renderAttendance);
+presence.card.append(goalBox);
 goalInput.addEventListener("input", () => {
   localStorage.setItem(GOAL_KEY, goalInput.value);
-  if (attendance) showAttendance(attendance);
+  presence.update();
 });
 
 // Objectif hebdomadaire ramené au mois ; aujourd'hui compte dans les jours restants.
@@ -222,13 +257,7 @@ function goalNodes(done, goal, daysLeft) {
   return [bar, el("p", "mk-muted", text)];
 }
 
-function showMessage(text) {
-  body.replaceChildren(el("p", "mk-muted", text));
-}
-
-function showAttendance(data) {
-  attendance = data;
-  const { days, timezone } = data;
+function renderAttendance({ days, timezone }) {
   const today = todayIn(timezone);
   const [year, month, day] = today.split("-").map(Number);
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -238,27 +267,27 @@ function showAttendance(data) {
   const monthName = new Intl.DateTimeFormat("fr", { month: "long", timeZone: "UTC" })
     .format(new Date(`${today}T00:00:00Z`));
 
-  body.replaceChildren(
+  return [
     el("p", "mk-muted", `Du 1er au ${lastDay} ${monthName}`),
     el("p", "mk-total", goal ? `${formatHours(seconds)}/${formatHours(goal)}` : formatHours(seconds)),
     ...(goal ? goalNodes(seconds, goal, lastDay - day + 1) : []),
-  );
+  ];
 }
 
-let lastAttempt = 0;
+// --- Ratio de reviews ----------------------------------------------------
 
-async function refresh() {
-  if (Date.now() - lastAttempt < REFRESH_MS) return;
-  lastAttempt = Date.now();
-  try {
-    const res = await fetch(API, { credentials: "include" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    showAttendance(JSON.parse(await res.text()));
-  } catch (error) {
-    console.error("[42monkey] présence :", error);
-    showMessage(`Présence indisponible (${error.message}). Recharge la page.`);
-  }
+// given / received : dates de toutes les reviews terminées.
+function renderReviews({ given, received }) {
+  const ratio = received.length
+    ? (given.length / received.length).toLocaleString("fr", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : "—";
+  return [
+    el("p", "mk-total", ratio),
+    el("p", "mk-muted", `Données : ${given.length} · Reçues : ${received.length}`),
+  ];
 }
+
+const reviews = createModule("reviews", REVIEWS_URL, renderReviews);
 
 // --- Réglages ------------------------------------------------------------
 
@@ -270,16 +299,23 @@ const panel = el("div", "mk-panel");
 settings.append(summary, panel);
 
 const hiddenAtStart = loadHidden();
-const boxes = Object.entries(BLOCKS).map(([name, title]) => {
-  const box = el("input");
-  box.type = "checkbox";
-  box.name = name;
-  box.checked = !hiddenAtStart.includes(name);
-  const label = el("label");
-  label.append(box, title);
-  panel.append(label);
-  return box;
-});
+const boxes = [];
+function addToggles(group) {
+  for (const [name, title] of Object.entries(group)) {
+    const box = el("input");
+    box.type = "checkbox";
+    box.name = name;
+    box.checked = !hiddenAtStart.includes(name);
+    const label = el("label");
+    label.append(box, title);
+    panel.append(label);
+    boxes.push(box);
+  }
+}
+addToggles(BLOCKS);
+panel.append(el("hr"));
+addToggles(MODULES);
+
 panel.addEventListener("change", () => {
   const hidden = boxes.filter((b) => !b.checked).map((b) => b.name);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(hidden));
@@ -317,22 +353,26 @@ settings.addEventListener("toggle", () => {
 const style = el("style");
 style.textContent = CSS_TEXT;
 
-// L'intra est une SPA : le bloc est replacé à chaque retour sur l'accueil.
+function refreshModules() {
+  presence.refresh();
+  reviews.refresh();
+}
+
+// L'intra est une SPA : les modules sont replacés à chaque retour sur l'accueil.
 function mount() {
   if (!style.isConnected) (document.head ?? document.documentElement).append(style);
   if (document.body && !settings.isConnected) document.body.append(settings);
   const column = document.querySelector('[data-tour="home-todo"], [data-tour="home-wins"]')?.parentElement;
-  if (!column || card.parentElement === column) return;
-  column.prepend(card);
-  refresh();
+  if (!column || presence.section.parentElement === column) return;
+  column.prepend(presence.section, reviews.section);
+  refreshModules();
 }
 
 applyHidden(hiddenAtStart);
-showMessage("Chargement…");
 new MutationObserver(mount).observe(document.documentElement, { childList: true, subtree: true });
 mount();
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && card.isConnected) refresh();
+  if (!document.hidden && presence.section.isConnected) refreshModules();
 });
 
 })();
