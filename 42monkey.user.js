@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         42monkey
 // @namespace    42monkey
-// @version      1.4.0
+// @version      1.4.1
 // @description  Masque des blocs de l'accueil de l'intra 42 et ajoute présence et ratio de reviews.
 // @updateURL    https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
@@ -132,6 +132,7 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
 
 const ATTENDANCE_URL = "https://groxy.prod.42.tech/chronos2/learners/attendances/me";
 const REVIEWS_URL = "https://groxy.prod.42.tech/adventure/student/me/reviews/done";
+const CURSUS_START = Date.parse("2026-11-09T00:00:00+01:00"); // les reviews d'avant (piscine) sont ignorées
 const REFRESH_MS = 5 * 60 * 1000;
 const LEFT = ["coming-up", "suggestions", "wip"];
 const RIGHT = ["presence", "reviews", "todo", "wins"];
@@ -163,8 +164,14 @@ function el(tag, className, text) {
   return node;
 }
 
-// render(data) renvoie les éléments à afficher dans la carte.
-function createModule(name, url, render) {
+async function fetchJson(url) {
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// load() récupère les données, render(data) renvoie les éléments à afficher dans la carte.
+function createModule(name, load, render) {
   const section = el("section", "mk-module");
   section.id = `mk-${name}`;
   const card = el("div", "mk-card");
@@ -182,9 +189,7 @@ function createModule(name, url, render) {
     if (Date.now() - lastAttempt < REFRESH_MS) return;
     lastAttempt = Date.now();
     try {
-      const res = await fetch(url, { credentials: "include" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      data = await res.json();
+      data = await load();
       update();
     } catch (error) {
       console.error(`[42monkey] ${name} :`, error);
@@ -232,7 +237,7 @@ goalInput.value = localStorage.getItem(GOAL_KEY) ?? "";
 goalLabel.append(goalInput, "h / semaine");
 goalBox.append(goalSummary, goalLabel);
 
-const presence = createModule("presence", ATTENDANCE_URL, renderAttendance);
+const presence = createModule("presence", () => fetchJson(ATTENDANCE_URL), renderAttendance);
 presence.card.append(goalBox);
 goalInput.addEventListener("input", () => {
   localStorage.setItem(GOAL_KEY, goalInput.value);
@@ -277,17 +282,23 @@ function renderAttendance({ days, timezone }) {
 // --- Ratio de reviews ----------------------------------------------------
 
 // given / received : dates de toutes les reviews terminées.
+async function loadReviews() {
+  const { given, received } = await fetchJson(REVIEWS_URL);
+  const sinceCursus = (dates) => dates.filter((date) => Date.parse(date) >= CURSUS_START);
+  return { given: sinceCursus(given), received: sinceCursus(received) };
+}
+
 function renderReviews({ given, received }) {
   const ratio = received.length
     ? (given.length / received.length).toLocaleString("fr", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     : "—";
   return [
     el("p", "mk-total", ratio),
-    el("p", "mk-muted", `Données : ${given.length} · Reçues : ${received.length}`),
+    el("p", "mk-muted", `Données : ${given.length} · Reçues : ${received.length} (hors piscine)`),
   ];
 }
 
-const reviews = createModule("reviews", REVIEWS_URL, renderReviews);
+const reviews = createModule("reviews", loadReviews, renderReviews);
 
 // --- Réglages ------------------------------------------------------------
 
