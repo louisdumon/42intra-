@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         42monkey
 // @namespace    42monkey
-// @version      1.1.1
+// @version      1.1.2
 // @description  Masque des blocs de l'accueil de l'intra 42 et ajoute un bloc présence.
-// @updateURL    https://raw.githubusercontent.com/louisdumon/intra-/main/42monkey.user.js
-// @downloadURL  https://raw.githubusercontent.com/louisdumon/intra-/main/42monkey.user.js
+// @updateURL    https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
+// @downloadURL  https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @match        https://intra.42.tech/*
 // @run-at       document-start
 // @noframes
