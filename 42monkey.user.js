@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         42monkey
 // @namespace    42monkey
-// @version      1.2.0
+// @version      1.3.0
 // @description  Masque des blocs de l'accueil de l'intra 42 et ajoute un bloc présence.
 // @updateURL    https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
@@ -16,6 +16,8 @@
 
 const STORAGE_KEY = "42monkey-hidden";
 const GOAL_KEY = "42monkey-weekly-goal"; // heures par semaine, 0 = désactivé
+const SCRIPT_URL = "https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js";
+const VERSION = GM_info.script.version;
 const BLOCKS = {
   presence: "Présence",
   todo: "Action required",
@@ -109,6 +111,17 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
   background: #0a1e41;
 }
 #mk-settings label { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
+#mk-settings .mk-update {
+  display: block;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid #ffffff26;
+  border-radius: 4px;
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+}
+#mk-settings .mk-available { background: #6388e3; font-weight: 700; }
 #mk-settings input { margin: 0; accent-color: #6388e3; }
 `;
 
@@ -271,6 +284,32 @@ panel.addEventListener("change", () => {
   const hidden = boxes.filter((b) => !b.checked).map((b) => b.name);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(hidden));
   applyHidden(hidden);
+});
+
+// Ouvrir un .user.js déclenche la page d'installation de Tampermonkey.
+const update = el("a", "mk-update", `Version ${VERSION}`);
+update.href = SCRIPT_URL;
+update.target = "_blank";
+update.rel = "noopener";
+panel.append(update);
+
+async function checkUpdate() {
+  update.classList.remove("mk-available");
+  update.textContent = "Vérification…";
+  try {
+    const res = await fetch(SCRIPT_URL, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const latest = (await res.text()).match(/^\/\/ @version\s+(\S+)/m)[1];
+    const available = latest.localeCompare(VERSION, "en", { numeric: true }) > 0;
+    update.classList.toggle("mk-available", available);
+    update.textContent = available ? `Mettre à jour (${latest})` : `À jour (${VERSION})`;
+  } catch (error) {
+    console.error("[42monkey] mise à jour :", error);
+    update.textContent = `Vérification impossible (${VERSION})`;
+  }
+}
+settings.addEventListener("toggle", () => {
+  if (settings.open) checkUpdate();
 });
 
 // --- Montage -------------------------------------------------------------
