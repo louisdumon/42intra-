@@ -1,11 +1,13 @@
 // ==UserScript==
 // @name         42monkey
 // @namespace    42monkey
-// @version      1.5.0
+// @version      1.6.0
 // @description  Masque des blocs de l'accueil de l'intra 42 et ajoute présence, ratio de reviews, tuiles et thèmes.
 // @updateURL    https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @match        https://intra.42.tech/*
+// @match        https://code.42.tech/en
+// @match        https://code.42.tech/en?*
 // @run-at       document-start
 // @noframes
 // @grant        none
@@ -13,6 +15,12 @@
 
 (() => {
 "use strict";
+
+// Page d'accueil de code.42.tech (« Fresh out of the oven ») : retour direct à l'intra.
+if (location.hostname === "code.42.tech") {
+  location.replace("https://intra.42.tech/student/home");
+  return;
+}
 
 const STORAGE_KEY = "42monkey-hidden";
 const GOAL_KEY = "42monkey-weekly-goal"; // heures par semaine, 0 = désactivé
