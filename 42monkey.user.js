@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         42monkey
 // @namespace    42monkey
-// @version      1.6.1
-// @description  Masque des blocs de l'accueil de l'intra 42 et ajoute présence, ratio de reviews, tuiles et thèmes.
+// @version      1.7.0
+// @description  Masque des blocs de l'accueil de l'intra 42 et ajoute présence, ratio de reviews, tuiles et thèmes. Sur les profils : projets et examens validés, blocs masquables et redimensionnables.
 // @updateURL    https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @match        https://intra.42.tech/*
@@ -133,9 +133,9 @@ html:is([data-mk-hide~="left-column"], [data-mk-hide~="right-column"])
 .mk-module .mk-muted { opacity: 0.65; }
 .mk-module .mk-total { font-size: 2rem; font-weight: 700; line-height: 1.2; }
 
-#mk-settings { position: fixed; right: 16px; bottom: 16px; z-index: 50; color: #fff; font-size: 14px; }
+#mk-settings, #mk-psettings { position: fixed; right: 16px; bottom: 16px; z-index: 50; color: #fff; font-size: 14px; }
 html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
-#mk-settings summary {
+#mk-settings summary, #mk-psettings summary {
   width: 36px;
   margin-left: auto;
   border: 1px solid #ffffff26;
@@ -147,7 +147,7 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
   list-style: none;
   cursor: pointer;
 }
-#mk-settings .mk-panel {
+#mk-settings .mk-panel, #mk-psettings .mk-panel {
   position: absolute;
   right: 0;
   bottom: 44px;
@@ -157,8 +157,8 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
   border-radius: 8px;
   background: var(--color-brand-900, #0a1e41);
 }
-#mk-settings label { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
-#mk-settings hr { margin: 8px 0; border: 0; border-top: 1px solid #ffffff40; }
+#mk-settings label, #mk-psettings label { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
+#mk-settings hr, #mk-psettings hr { margin: 8px 0; border: 0; border-top: 1px solid #ffffff40; }
 #mk-settings .mk-update {
   display: block;
   margin-top: 8px;
@@ -170,8 +170,8 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
   text-decoration: none;
 }
 #mk-settings .mk-available { background: var(--color-brand-500, #6388e3); font-weight: 700; }
-#mk-settings input { margin: 0; accent-color: var(--color-brand-500, #6388e3); }
-#mk-settings button, #mk-editbar button {
+#mk-settings input, #mk-psettings input { margin: 0; accent-color: var(--color-brand-500, #6388e3); }
+#mk-settings button, #mk-editbar button, #mk-psettings button, #mk-peditbar button {
   padding: 6px 10px;
   border: 1px solid #ffffff26;
   border-radius: 4px;
@@ -189,8 +189,8 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
   color: inherit;
   font: inherit;
 }
-#mk-settings button { width: 100%; margin-top: 8px; }
-#mk-editbar {
+#mk-settings button, #mk-psettings button { width: 100%; margin-top: 8px; }
+#mk-editbar, #mk-peditbar {
   position: fixed;
   bottom: 16px;
   left: 50%;
@@ -207,7 +207,7 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
   transform: translateX(-50%);
 }
 html[data-mk-edit]:has([data-tour="home-wins"]) #mk-editbar { display: flex; }
-#mk-editbar .mk-done { background: var(--color-brand-500, #6388e3); font-weight: 700; }
+#mk-editbar .mk-done, #mk-peditbar .mk-done { background: var(--color-brand-500, #6388e3); font-weight: 700; }
 
 /* Tuiles : les colonnes d'origine s'effacent, chaque bloc se place dans une seule grille */
 html[data-mk-tiled] [data-mk-grid][data-mk-grid][data-mk-grid] {
@@ -219,6 +219,67 @@ html[data-mk-tiled] [data-mk-grid][data-mk-grid][data-mk-grid] {
 }
 html[data-mk-tiled] [data-mk-flat] { display: contents !important; }
 html[data-mk-tiled] .mk-module .mk-card { flex: 1; }
+
+/* Profils des autres (data-mk-profile est posé sur <html> par mountProfile()) */
+html:not([data-mk-profile]) #mk-psettings { display: none; }
+html[data-mk-presize][data-mk-profile] #mk-peditbar { display: flex; }
+#mk-psettings .mk-panel p { margin: 0 0 4px; opacity: 0.65; font-size: 12px; }
+#mk-compare[hidden] { display: none !important; }
+#mk-compare .mk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#mk-compare .mk-chip {
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 4px;
+  font-size: 12px;
+}
+#mk-compare .mk-tl { overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+#mk-compare .mk-tl.mk-grabbing { cursor: grabbing; }
+#mk-compare .mk-tl svg { display: block; }
+#mk-compare .mk-axis { stroke: currentColor; stroke-opacity: 0.25; }
+#mk-compare .mk-now { stroke: currentColor; stroke-opacity: 0.4; stroke-dasharray: 2 3; }
+#mk-compare .mk-tick { fill: currentColor; fill-opacity: 0.55; font-size: 10px; text-anchor: middle; }
+#mk-compare .mk-pole { stroke: var(--color-brand-500, #6388e3); }
+#mk-compare .mk-foot { fill: var(--color-brand-500, #6388e3); }
+#mk-compare .mk-flag rect { fill: var(--color-brand-500, #6388e3); stroke: var(--color-brand-500, #6388e3); }
+#mk-compare .mk-flag text { fill: #fff; font-size: 11px; font-weight: 600; }
+#mk-compare .mk-flag.mk-exam rect { fill-opacity: 0.15; }
+#mk-compare .mk-flag.mk-exam text { fill: currentColor; }
+#mk-compare .mk-zoom { display: flex; gap: 4px; }
+#mk-compare .mk-zoom button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+html[data-mk-profile] [data-mk-empty] { display: none !important; }
+html[data-mk-profile] [data-mk-onecol] { grid-template-columns: minmax(0, 1fr) !important; }
+@media (min-width: 1024px) {
+  html[data-mk-profile][data-mk-split] main .grid:not([data-mk-onecol]):has(> section [data-arrange-block]) {
+    grid-template-columns: minmax(0, var(--mk-split-l)) minmax(0, var(--mk-split-r)) !important;
+  }
+}
+html[data-mk-presize][data-mk-profile] :is(main [data-arrange-block], #mk-compare) {
+  outline: 2px dashed var(--color-brand-500, #6388e3);
+  outline-offset: 4px;
+}
+html[data-mk-presize][data-mk-profile] :is(main [data-arrange-block], #mk-compare)::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  z-index: 10;
+  width: 20px;
+  height: 20px;
+  background: linear-gradient(135deg, transparent 50%, var(--color-brand-500, #6388e3) 50%);
+  cursor: nwse-resize;
+}
 `;
 
 const ATTENDANCE_URL = "https://groxy.prod.42.tech/chronos2/learners/attendances/me";
@@ -773,6 +834,532 @@ settings.addEventListener("toggle", () => {
   if (settings.open) checkUpdate();
 });
 
+// --- Profils -------------------------------------------------------------
+
+// Projets et examens validés : lus sur sa page Skills, comme l'intra l'affiche.
+// Aucune requête sur l'autre étudiant, et rien de lui n'est gardé après la page.
+const PROFILE_HIDDEN_KEY = "42monkey-profile-hidden";
+const PROFILE_SIZES_KEY = "42monkey-profile-sizes"; // { bloc: hauteur en px }
+const PROFILE_SPLIT_KEY = "42monkey-profile-split"; // largeur de la colonne de gauche, en %
+const ME_URL = "https://groxy.prod.42.tech/groxy/me";
+const SKILL_DATE = /^\d{1,2}\s+\S+\s+\d{4}$/; // « 7 Dec 2026 » : sans date, la compétence n'est pas acquise
+const POOL_NAME = /piscine|^(c|shell)\s?\d{2}\b|^rush\s?\d{2}|^bsq$|^exam\s?0\d|final exam/i;
+const SMALL_WORD = /^(a|an|the|and|or|of|in|on|to|for|with|by|at|as|from|into|via|vs|&|-|—|et|de|du|des|la|le|les|en|à)$/i;
+
+// Les compétences de la piscine sont des phrases (« Use the write system call »),
+// celles du tronc commun des titres (« Linked Lists »).
+function sentenceLike(skill) {
+  const words = skill.replace(/['"‘’“”().,:;!?]/g, " ").split(/\s+/).filter(Boolean);
+  return words.length >= 3 && words.slice(1).some((w) => !SMALL_WORD.test(w) && /^[a-zà-ÿ]/.test(w));
+}
+const isPool = (name, skills) => POOL_NAME.test(name) || skills.filter(sentenceLike).length * 2 > skills.length;
+
+function readSkillsPage(doc) {
+  const page = doc.querySelector("main [data-skills-page]");
+  const list = page?.querySelector('section[aria-label="Skills"], section[aria-label="Compétences"]') ?? page?.querySelector("section");
+  if (!list || list.querySelector('input[type="search"]')?.value) return null;
+  const acts = new Map();
+  let rows = 0;
+  for (const b of list.querySelectorAll("button")) {
+    const spans = [...(b.parentElement?.parentElement?.children ?? [])]
+      .filter((e) => e.tagName === "SPAN").map((e) => e.textContent.trim());
+    const using = spans.find((t) => /^(With|Avec)\s/.test(t));
+    const date = spans.find((t) => SKILL_DATE.test(t));
+    if (!using || !date) continue;
+    rows++;
+    const name = using.replace(/^(With|Avec)\s+/, "");
+    if (!acts.has(name)) acts.set(name, { name, at: Infinity, skills: [] });
+    const act = acts.get(name);
+    act.skills.push(b.textContent.trim());
+    act.at = Math.min(act.at, Date.parse(date) || Infinity);
+  }
+  const crumb = [...page.querySelectorAll('nav[aria-label="Breadcrumb"] a')].pop()?.getAttribute("href") ?? "";
+  const want = page.querySelector("#page-top")?.textContent.match(/(\d+)\s+(acquired|earned|acquises?)/i);
+  return {
+    crumb: decodeURIComponent(crumb).toLowerCase(),
+    rows,
+    want: want ? Number(want[1]) : null,
+    acts: [...acts.values()].filter((a) => !isPool(a.name, a.skills))
+      .map(({ name, at }) => ({ name, at: Number.isFinite(at) ? at : 0, exam: /\bexam/i.test(name) })),
+  };
+}
+
+// La page Skills est chargée dans un cadre caché (le script ne s'y lance pas : @noframes).
+function loadSkills(href, crumb) {
+  return new Promise((resolve, reject) => {
+    const frame = el("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    frame.style.cssText = "position:fixed;left:-10000px;top:0;width:1200px;height:900px;visibility:hidden;border:0";
+    frame.src = href;
+    const start = Date.now();
+    let last = -1;
+    let still = 0;
+    const finish = (fn, value) => {
+      clearInterval(timer);
+      frame.remove();
+      fn(value);
+    };
+    const timer = setInterval(() => {
+      let read = null;
+      try {
+        read = frame.contentDocument && readSkillsPage(frame.contentDocument);
+      } catch {
+        return finish(reject, new Error("cadre refusé"));
+      }
+      if (Date.now() - start > 20000) return finish(reject, new Error("délai dépassé"));
+      if (!read || read.crumb !== crumb.toLowerCase()) return;
+      still = read.rows === last ? still + 1 : 0;
+      last = read.rows;
+      if ((read.want !== null && read.rows >= read.want) || (read.rows > 0 && still >= 4) || (read.want === 0 && still >= 2)) {
+        finish(resolve, read.acts);
+      }
+    }, 300);
+    document.body.append(frame);
+  });
+}
+
+let myLoginPromise = null;
+const myLogin = () => (myLoginPromise ??= fetchJson(ME_URL).then((me) => String(me.username ?? "").toLowerCase()));
+
+const peers = new Map(); // login -> promesse, le temps de la page
+function peerActivities(login) {
+  const key = login.toLowerCase();
+  if (!peers.has(key)) {
+    const promise = loadSkills(`/student/users/${encodeURIComponent(login)}/skills`, `/student/users/${login}`);
+    promise.catch(() => peers.delete(key));
+    peers.set(key, promise);
+  }
+  return peers.get(key);
+}
+
+// Bloc « Projets », avec la structure et les classes des blocs de l'intra.
+const LABEL = "text-xs text-brand-900/70 dark:text-white/80 font-semibold uppercase tracking-wide";
+const MUTED = "text-sm text-black/60 dark:text-white/60";
+const compare = el("section", "relative flex flex-col");
+compare.id = "mk-compare";
+const compareHead = el("div", "flex min-h-8 items-center gap-2 pb-3");
+compareHead.innerHTML = `<span class="flex text-(--color-text-secondary)"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="size-4 shrink-0" aria-hidden="true"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg></span>`;
+compareHead.append(el("h2", "tracking-tight text-trim text-lg text-brand-950 dark:text-white min-w-0 flex-1 break-words font-sans font-semibold", "Projets & examens"));
+const compareCard = el("div", "border bg-white/4 text-brand-950 border-brand-900/20 dark:text-white dark:border-white/8 p-4 flex flex-col gap-3 rounded-xs");
+compare.append(compareHead, compareCard);
+let compareFor = null;
+
+// Du plus récent au plus ancien ; la date est au survol.
+function chips(title, acts) {
+  const box = el("div", "flex flex-col gap-2");
+  const list = el("div", "mk-chips");
+  for (const { name, at } of [...acts].sort((a, b) => b.at - a.at || a.name.localeCompare(b.name))) {
+    const chip = el("span", "mk-chip", name);
+    if (at) chip.title = new Date(at).toLocaleDateString("fr");
+    list.append(chip);
+  }
+  box.append(el("p", LABEL, `${title} · ${acts.length}`), list);
+  return box;
+}
+
+// Frise : un drapeau par validation (plein : projet, contour : examen), date au survol.
+// Zoom : molette ou boutons ; glisser de gauche à droite pour se déplacer.
+const SVG_NS = "http://www.w3.org/2000/svg";
+const DAY = 86400000;
+function svg(tag, attrs, text) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (text) node.textContent = text;
+  return node;
+}
+
+const measure = document.createElement("canvas").getContext("2d");
+function labelWidth(text, font) {
+  measure.font = font;
+  return Math.ceil(measure.measureText(text).width) + 12;
+}
+
+// Graduations adaptées au zoom : mois, semaines (lundis) ou jours.
+function ticks(from, to) {
+  const days = (to - from) / DAY;
+  const out = [];
+  const d = new Date(from);
+  d.setHours(0, 0, 0, 0);
+  if (days > 120) {
+    d.setDate(1);
+    for (; d <= to; d.setMonth(d.getMonth() + 1)) {
+      out.push([d.getTime(), d.toLocaleDateString("fr", d.getMonth() ? { month: "short" } : { month: "short", year: "numeric" })]);
+    }
+  } else {
+    const step = days > 21 ? 7 : Math.max(1, Math.ceil(days / 12));
+    if (step === 7) d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    for (; d <= to; d.setDate(d.getDate() + step)) out.push([d.getTime(), d.toLocaleDateString("fr", { day: "numeric", month: "short" })]);
+  }
+  return out.filter(([t]) => t >= from);
+}
+
+function timeline(acts) {
+  const dated = acts.filter((a) => a.at).sort((a, b) => a.at - b.at);
+  if (!dated.length) return null;
+  const first = dated[0].at;
+  const last = dated[dated.length - 1].at;
+  const full = [first - 7 * DAY, Math.max(Date.now(), last) + 7 * DAY];
+  let range = [...full];
+
+  const view = el("div", "mk-tl");
+  view.title = "Molette pour zoomer, glisser pour se déplacer";
+  const zoomButton = (text, title, onClick) => {
+    const b = button(text, onClick);
+    b.title = title;
+    return b;
+  };
+  const ago = Math.floor((Date.now() - last) / DAY);
+  const weeks = Math.max(1, Math.round((last - first) / (7 * DAY)));
+  const head = el("div", "flex items-center gap-2");
+  const zoom = el("div", "mk-zoom");
+  zoom.append(
+    zoomButton("−", "Dézoomer", () => zoomAt(1.6, 0.5)),
+    zoomButton("+", "Zoomer", () => zoomAt(1 / 1.6, 0.5)),
+    zoomButton("⟲", "Tout voir", () => { range = [...full]; draw(); }),
+  );
+  head.append(el("p", `${LABEL} flex-1`, `Rythme · ${dated.length} en ${weeks} sem. · dernier ${ago < 1 ? "aujourd'hui" : `il y a ${ago} j`}`), zoom);
+
+  function zoomAt(factor, ratio) {
+    const span = range[1] - range[0];
+    const next = clamp(span * factor, 3 * DAY, (full[1] - full[0]) * 1.5);
+    const anchor = range[0] + ratio * span;
+    range = [anchor - ratio * next, anchor + (1 - ratio) * next];
+    draw();
+  }
+
+  function draw() {
+    const W = view.clientWidth;
+    if (!W) return;
+    const style = getComputedStyle(view);
+    const font = `600 11px ${style.fontFamily}`;
+    const x = (t) => ((t - range[0]) / (range[1] - range[0])) * W;
+    const LANE = 20;
+    const MAX_LANES = 6;
+    // Chaque étiquette prend la première rangée libre ; près du bord droit, elle part vers la gauche.
+    const ends = [];
+    const flags = dated.map((act) => {
+      const cx = x(act.at);
+      const w = labelWidth(act.name, font);
+      const left = cx + w > W ? cx - w : cx;
+      let lane = ends.findIndex((end) => end < left - 4);
+      if (lane === -1) lane = ends.length < MAX_LANES ? ends.length : ends.indexOf(Math.min(...ends));
+      ends[lane] = left + w;
+      return { act, cx, w, left, lane };
+    });
+    const lanes = Math.max(1, ends.length);
+    const AXIS = lanes * LANE + 8;
+    const H = AXIS + 20;
+    const chart = svg("svg", { width: W, height: H, role: "img" });
+    chart.append(svg("line", { x1: 0, x2: W, y1: AXIS, y2: AXIS, class: "mk-axis" }));
+    for (const [t, text] of ticks(range[0], range[1])) {
+      const at = x(t);
+      chart.append(svg("line", { x1: at, x2: at, y1: AXIS, y2: AXIS + 4, class: "mk-axis" }),
+        svg("text", { x: at, y: H - 3, class: "mk-tick" }, text));
+    }
+    const now = x(Date.now());
+    chart.append(svg("line", { x1: now, x2: now, y1: 0, y2: AXIS, class: "mk-now" }));
+    for (const { act, cx, w, left, lane } of flags) {
+      const top = AXIS - (lane + 1) * LANE;
+      const flag = svg("g", { class: act.exam ? "mk-flag mk-exam" : "mk-flag" });
+      flag.append(
+        svg("title", {}, `${act.name} · ${new Date(act.at).toLocaleDateString("fr")}`),
+        svg("line", { x1: cx, x2: cx, y1: top, y2: AXIS, class: "mk-pole" }),
+        svg("rect", { x: left, y: top, width: w, height: 16, rx: 3 }),
+        svg("text", { x: left + 6, y: top + 11.5 }, act.name),
+        svg("circle", { cx, cy: AXIS, r: 2.5, class: "mk-foot" }),
+      );
+      chart.append(flag);
+    }
+    view.replaceChildren(chart);
+  }
+
+  view.addEventListener("wheel", (event) => {
+    const ratio = (event.clientX - view.getBoundingClientRect().left) / view.clientWidth;
+    event.preventDefault();
+    if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+      const shift = (event.deltaX / view.clientWidth) * (range[1] - range[0]);
+      range = [range[0] + shift, range[1] + shift];
+      draw();
+    } else {
+      zoomAt(Math.exp(clamp(event.deltaY, -100, 100) * 0.004), ratio);
+    }
+  }, { passive: false });
+
+  let pan = null;
+  view.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    pan = { x: event.clientX, range: [...range], id: event.pointerId };
+    view.setPointerCapture(event.pointerId);
+    view.classList.add("mk-grabbing");
+  });
+  view.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== pan?.id) return;
+    const shift = ((pan.x - event.clientX) / view.clientWidth) * (pan.range[1] - pan.range[0]);
+    range = [pan.range[0] + shift, pan.range[1] + shift];
+    draw();
+  });
+  for (const type of ["pointerup", "pointercancel"]) {
+    view.addEventListener(type, () => {
+      pan = null;
+      view.classList.remove("mk-grabbing");
+    });
+  }
+  view.addEventListener("dblclick", () => {
+    range = [...full];
+    draw();
+  });
+  new ResizeObserver(draw).observe(view);
+
+  const box = el("div", "flex flex-col gap-2");
+  box.append(head, view);
+  return box;
+}
+
+function renderActivities(acts) {
+  const projects = acts.filter((a) => !a.exam);
+  const exams = acts.filter((a) => a.exam);
+  const nodes = [];
+  if (projects.length) nodes.push(chips("Projets", projects));
+  if (exams.length) nodes.push(chips("Examens", exams));
+  if (!nodes.length) nodes.push(el("p", MUTED, "Rien de validé hors piscine."));
+  const frise = timeline(acts);
+  if (frise) nodes.push(frise);
+  return nodes;
+}
+
+async function runCompare(login) {
+  compare.hidden = false;
+  compareCard.replaceChildren(el("p", MUTED, "Chargement…"));
+  try {
+    if (await myLogin().catch(() => "") === login.toLowerCase()) {
+      compare.hidden = true;
+      return;
+    }
+    const acts = await peerActivities(login);
+    if (compareFor === login) compareCard.replaceChildren(...renderActivities(acts));
+  } catch (error) {
+    console.error("[42monkey] projets :", error);
+    if (compareFor === login) compareCard.replaceChildren(el("p", MUTED, `Indisponible (${error.message}). Recharge la page.`));
+  }
+  scheduleProfile();
+}
+
+// Blocs masqués et tailles : tout passe par le CSS, les blocs de React ne sont jamais déplacés.
+const loadJson = (key, fallback) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+const pHidden = new Set(loadJson(PROFILE_HIDDEN_KEY, []));
+const pSizes = loadJson(PROFILE_SIZES_KEY, {});
+let pSplit = loadJson(PROFILE_SPLIT_KEY, null);
+const pStyle = el("style");
+
+const blockSelector = (name) => name === "hero" ? "main .animate-enter"
+  : name === "compare" ? "#mk-compare"
+  : `main [data-arrange-block="${CSS.escape(name)}"]`;
+const blockName = (node) => node === compare ? "compare" : node.getAttribute("data-arrange-block");
+const profileGrid = () => document.querySelector("main [data-arrange-block]")?.closest("section")?.parentElement ?? null;
+
+function profileLogin() {
+  const match = location.pathname.match(/^\/student\/users\/([^/]+)\/?$/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function applyProfile() {
+  let css = "";
+  for (const name of pHidden) css += `html[data-mk-profile] ${blockSelector(name)} { display: none !important; }\n`;
+  for (const [name, height] of Object.entries(pSizes)) {
+    const selector = `html[data-mk-profile] ${blockSelector(name)}`;
+    css += `${selector} { height: ${height}px !important; }
+${selector} > :last-child { flex: 1 1 auto !important; min-height: 0 !important; overflow: auto !important; }\n`;
+  }
+  pStyle.textContent = css;
+  root.toggleAttribute("data-mk-split", pSplit !== null);
+  if (pSplit !== null) {
+    root.style.setProperty("--mk-split-l", `${pSplit}fr`);
+    root.style.setProperty("--mk-split-r", `${100 - pSplit}fr`);
+  }
+  scheduleProfile();
+}
+
+function saveProfile() {
+  localStorage.setItem(PROFILE_HIDDEN_KEY, JSON.stringify([...pHidden]));
+  localStorage.setItem(PROFILE_SIZES_KEY, JSON.stringify(pSizes));
+  localStorage.setItem(PROFILE_SPLIT_KEY, JSON.stringify(pSplit));
+}
+
+// Une colonne dont tous les blocs sont masqués laisse toute la largeur à l'autre.
+function layoutProfile() {
+  const grid = profileGrid();
+  if (!grid) return;
+  const shown = (node) => {
+    const name = blockName(node);
+    if (!name) return node.offsetHeight > 0;
+    return !pHidden.has(name) && !(node === compare && compare.hidden);
+  };
+  const sections = [...grid.children].filter((node) => node.tagName === "SECTION");
+  for (const section of sections) section.toggleAttribute("data-mk-empty", ![...section.children].some(shown));
+  grid.toggleAttribute("data-mk-onecol", sections.some((s) => s.hasAttribute("data-mk-empty")));
+}
+
+let profileFrame = 0;
+function scheduleProfile() {
+  profileFrame ||= requestAnimationFrame(() => {
+    profileFrame = 0;
+    mountProfile();
+  });
+}
+
+function mountProfile() {
+  const login = profileLogin();
+  root.toggleAttribute("data-mk-profile", Boolean(login));
+  if (!login) {
+    compare.remove();
+    compareFor = null;
+    if (root.hasAttribute("data-mk-presize")) setResizing(false);
+    return;
+  }
+  if (!pStyle.isConnected) style.after(pStyle);
+  if (document.body && !psettings.isConnected) document.body.append(psettings, pEditBar);
+  const left = profileGrid()?.firstElementChild;
+  if (left && compare.parentElement !== left) left.prepend(compare);
+  if (left && compareFor !== login) {
+    compareFor = login;
+    runCompare(login);
+  }
+  layoutProfile();
+}
+
+// Redimensionner : le coin d'un bloc règle sa hauteur et, en largeur, celle des colonnes.
+let resize = null;
+const resizable = () => [...document.querySelectorAll("main [data-arrange-block], #mk-compare")]
+  .filter((node) => node.getClientRects().length);
+
+function setResizing(on) {
+  root.toggleAttribute("data-mk-presize", on);
+  resize = null;
+}
+
+function cornerHit(event) {
+  if (!root.hasAttribute("data-mk-presize") || !root.hasAttribute("data-mk-profile")) return null;
+  for (const node of resizable()) {
+    const rect = node.getBoundingClientRect();
+    const dx = event.clientX - rect.right;
+    const dy = event.clientY - rect.bottom;
+    if (dx > -24 && dx < 8 && dy > -24 && dy < 8) return { node, rect };
+  }
+  return null;
+}
+
+document.addEventListener("pointerdown", (event) => {
+  const hit = event.button === 0 && cornerHit(event);
+  if (!hit) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const grid = profileGrid();
+  const [left, right] = [...(grid?.children ?? [])].filter((n) => n.tagName === "SECTION");
+  const twoCols = Boolean(left && right && !grid.hasAttribute("data-mk-onecol") && wide.matches);
+  resize = {
+    ...hit, name: blockName(hit.node), x: event.clientX, y: event.clientY, pointerId: event.pointerId,
+    twoCols, isLeft: left?.contains(hit.node),
+    leftWidth: left?.getBoundingClientRect().width, total: twoCols ? left.getBoundingClientRect().width + right.getBoundingClientRect().width : 0,
+  };
+}, true);
+
+document.addEventListener("pointermove", (event) => {
+  if (event.pointerId !== resize?.pointerId) return;
+  const dx = event.clientX - resize.x;
+  const dy = event.clientY - resize.y;
+  if (Math.abs(dy) > 4) pSizes[resize.name] = Math.max(80, Math.round(resize.rect.height + dy));
+  if (resize.twoCols && Math.abs(dx) > 8) {
+    const width = resize.leftWidth + (resize.isLeft ? dx : -dx);
+    pSplit = Math.round(clamp((width / resize.total) * 100, 25, 80));
+  }
+  applyProfile();
+}, true);
+
+for (const type of ["pointerup", "pointercancel"]) {
+  document.addEventListener(type, (event) => {
+    if (event.pointerId !== resize?.pointerId) return;
+    resize = null;
+    saveProfile();
+  }, true);
+}
+
+// Double-clic sur le coin : la hauteur suit de nouveau le contenu.
+document.addEventListener("dblclick", (event) => {
+  const hit = cornerHit(event);
+  if (!hit) return;
+  delete pSizes[blockName(hit.node)];
+  saveProfile();
+  applyProfile();
+}, true);
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && root.hasAttribute("data-mk-presize")) setResizing(false);
+});
+
+const pEditBar = el("div");
+pEditBar.id = "mk-peditbar";
+pEditBar.append(
+  "Tire le coin d'un bloc pour le redimensionner",
+  button("Réinitialiser", () => {
+    for (const name of Object.keys(pSizes)) delete pSizes[name];
+    pSplit = null;
+    saveProfile();
+    applyProfile();
+  }),
+  button("Terminé", () => setResizing(false), "mk-done"),
+);
+
+// ⚙ des profils : la liste suit les blocs de la page affichée.
+const psettings = el("details");
+psettings.id = "mk-psettings";
+const psummary = el("summary", "", "⚙");
+psummary.title = "42monkey : blocs du profil";
+const ppanel = el("div", "mk-panel");
+psettings.append(psummary, ppanel);
+
+function profileToggles() {
+  const blocks = [["hero", "Bannière"]];
+  if (!compare.hidden) blocks.push(["compare", "Projets & examens"]);
+  for (const node of document.querySelectorAll("main [data-arrange-block]")) {
+    const name = node.getAttribute("data-arrange-block");
+    blocks.push([name, node.querySelector("h2")?.textContent.trim() || name]);
+  }
+  return blocks.map(([name, title]) => {
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = !pHidden.has(name);
+    box.addEventListener("change", () => {
+      if (box.checked) pHidden.delete(name);
+      else pHidden.add(name);
+      saveProfile();
+      applyProfile();
+    });
+    const label = el("label");
+    label.append(box, title);
+    return label;
+  });
+}
+
+psettings.addEventListener("toggle", () => {
+  if (!psettings.open) return;
+  ppanel.replaceChildren(
+    el("p", "", "Blocs affichés"),
+    ...profileToggles(),
+    el("hr"),
+    button("Redimensionner", () => {
+      psettings.open = false;
+      setResizing(true);
+    }),
+  );
+});
+
 // --- Montage -------------------------------------------------------------
 
 const style = el("style");
@@ -789,6 +1376,7 @@ function mount() {
   if (!tileStyle.isConnected) style.after(tileStyle);
   if (document.body && !settings.isConnected) document.body.append(settings, editBar);
   scheduleTiles();
+  scheduleProfile();
   const column = document.querySelector('[data-tour="home-todo"], [data-tour="home-wins"]')?.parentElement;
   if (!column || presence.section.parentElement === column) return;
   column.prepend(presence.section, reviews.section);
@@ -796,6 +1384,7 @@ function mount() {
 }
 
 applyHidden(hiddenAtStart);
+applyProfile();
 new MutationObserver(mount).observe(document.documentElement, { childList: true, subtree: true });
 mount();
 document.addEventListener("visibilitychange", () => {
