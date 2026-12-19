@@ -171,7 +171,7 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
 }
 #mk-settings .mk-available { background: var(--color-brand-500, #6388e3); font-weight: 700; }
 #mk-settings input, #mk-psettings input { margin: 0; accent-color: var(--color-brand-500, #6388e3); }
-#mk-settings button, #mk-editbar button, #mk-psettings button, #mk-peditbar button {
+#mk-settings button, #mk-editbar button, #mk-psettings button {
   padding: 6px 10px;
   border: 1px solid #ffffff26;
   border-radius: 4px;
@@ -190,7 +190,7 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
   font: inherit;
 }
 #mk-settings button, #mk-psettings button { width: 100%; margin-top: 8px; }
-#mk-editbar, #mk-peditbar {
+#mk-editbar {
   position: fixed;
   bottom: 16px;
   left: 50%;
@@ -206,8 +206,8 @@ html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
   font-size: 14px;
   transform: translateX(-50%);
 }
-html[data-mk-edit]:has([data-tour="home-wins"]) #mk-editbar { display: flex; }
-#mk-editbar .mk-done, #mk-peditbar .mk-done { background: var(--color-brand-500, #6388e3); font-weight: 700; }
+html[data-mk-edit] #mk-editbar { display: flex; }
+#mk-editbar .mk-done { background: var(--color-brand-500, #6388e3); font-weight: 700; }
 
 /* Tuiles : les colonnes d'origine s'effacent, chaque bloc se place dans une seule grille */
 html[data-mk-tiled] [data-mk-grid][data-mk-grid][data-mk-grid] {
@@ -220,9 +220,8 @@ html[data-mk-tiled] [data-mk-grid][data-mk-grid][data-mk-grid] {
 html[data-mk-tiled] [data-mk-flat] { display: contents !important; }
 html[data-mk-tiled] .mk-module .mk-card { flex: 1; }
 
-/* Profils des autres (data-mk-profile est posé sur <html> par mountProfile()) */
+/* Profils (data-mk-profile est posé sur <html> par mountProfile()) */
 html:not([data-mk-profile]) #mk-psettings { display: none; }
-html[data-mk-presize][data-mk-profile] #mk-peditbar { display: flex; }
 #mk-psettings .mk-panel p { margin: 0 0 4px; opacity: 0.65; font-size: 12px; }
 #mk-compare[hidden] { display: none !important; }
 #mk-compare .mk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -260,26 +259,6 @@ html[data-mk-presize][data-mk-profile] #mk-peditbar { display: flex; }
 }
 html[data-mk-profile] [data-mk-empty] { display: none !important; }
 html[data-mk-profile] [data-mk-onecol] { grid-template-columns: minmax(0, 1fr) !important; }
-@media (min-width: 1024px) {
-  html[data-mk-profile][data-mk-split] main .grid:not([data-mk-onecol]):has(> section [data-arrange-block]) {
-    grid-template-columns: minmax(0, var(--mk-split-l)) minmax(0, var(--mk-split-r)) !important;
-  }
-}
-html[data-mk-presize][data-mk-profile] :is(main [data-arrange-block], #mk-compare) {
-  outline: 2px dashed var(--color-brand-500, #6388e3);
-  outline-offset: 4px;
-}
-html[data-mk-presize][data-mk-profile] :is(main [data-arrange-block], #mk-compare)::after {
-  content: "";
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  z-index: 10;
-  width: 20px;
-  height: 20px;
-  background: linear-gradient(135deg, transparent 50%, var(--color-brand-500, #6388e3) 50%);
-  cursor: nwse-resize;
-}
 `;
 
 const ATTENDANCE_URL = "https://groxy.prod.42.tech/chronos2/learners/attendances/me";
@@ -455,15 +434,36 @@ const reviews = createModule("reviews", loadReviews, renderReviews);
 // --- Tuiles --------------------------------------------------------------
 
 // Les blocs appartiennent à React : on ne les déplace jamais dans le DOM, tout passe par le CSS.
-const SELECTORS = Object.fromEntries([...LEFT, ...RIGHT].map((name) => [
-  name, name in MODULES ? `#mk-${name}` : `[data-tour="home-${name}"]`,
-]));
+// Pages à tuiles : l'accueil, ton profil et celui des autres, chacune avec sa disposition.
+const profileTiles = (key) => ({
+  key,
+  anchor: "main [data-arrange-block]",
+  gridOf: (block) => block.closest("section")?.parentElement,
+  names: () => ["compare", ...[...document.querySelectorAll("main [data-arrange-block]")]
+    .map((node) => node.getAttribute("data-arrange-block"))],
+  selector: (name) => name === "compare" ? "#mk-compare" : `[data-arrange-block="${CSS.escape(name)}"]`,
+  isLeft: (name, node) => Boolean(grid?.firstElementChild?.contains(node)),
+});
+const TILE_PAGES = {
+  home: {
+    key: LAYOUT_KEY,
+    anchor: '[data-tour="home-todo"], [data-tour="home-wins"]',
+    gridOf: (block) => block.parentElement?.parentElement,
+    names: () => [...LEFT, ...RIGHT],
+    selector: (name) => name in MODULES ? `#mk-${name}` : `[data-tour="home-${name}"]`,
+    isLeft: (name) => LEFT.includes(name),
+  },
+  me: profileTiles("42monkey-layout-me"),
+  profile: profileTiles("42monkey-layout-profile"),
+};
+let page = null; // page à tuiles affichée
+let SELECTORS = {};
 const root = document.documentElement;
 const wide = matchMedia("(min-width: 1024px)");
 const tileStyle = el("style");
 const observed = new Map();
 const animations = new Map();
-let layout = loadLayout(); // null = disposition d'origine
+let layout = null; // null = disposition d'origine
 let grid = null;
 let drag = null;
 let frame = 0;
@@ -472,9 +472,9 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const toRows = (height) => Math.ceil((height + GAP) / ROW);
 const isEditing = () => root.hasAttribute("data-mk-edit");
 
-function loadLayout() {
+function loadLayout(key) {
   try {
-    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY));
+    const saved = JSON.parse(localStorage.getItem(key));
     const valid = saved && Object.values(saved).every((t) =>
       [t.x, t.y, t.w].every(Number.isFinite) && (t.h === null || Number.isFinite(t.h)));
     return valid ? saved : null;
@@ -509,7 +509,7 @@ function snapshot() {
 // Chaque tuile remonte jusqu'à toucher celles placées avant elle.
 function place(tiles, source, active) {
   const items = [...tiles].map(([name, node]) => {
-    const tile = source[name] ?? (LEFT.includes(name)
+    const tile = source[name] ?? (TILE_PAGES[page].isLeft(name, node)
       ? { x: 0, y: 1e6, w: 8, h: null }
       : { x: 8, y: 1e6, w: 4, h: null });
     return { ...tile, name, rows: tile.h ?? toRows(node.offsetHeight) };
@@ -578,9 +578,24 @@ function writeCss(css, tiles) {
   });
 }
 
+function currentPage() {
+  if (document.querySelector(TILE_PAGES.home.anchor)) return "home";
+  const kind = profileKind();
+  return kind && document.querySelector(TILE_PAGES[kind].anchor) ? kind : null;
+}
+
 function findGrid() {
-  const block = document.querySelector('[data-tour="home-todo"], [data-tour="home-wins"]');
-  grid = block?.parentElement?.parentElement ?? null;
+  const name = currentPage();
+  if (name !== page) {
+    page = name;
+    layout = name ? loadLayout(TILE_PAGES[name].key) : null;
+    drag = null;
+    root.removeAttribute("data-mk-edit");
+  }
+  const config = TILE_PAGES[page];
+  const block = config && document.querySelector(config.anchor);
+  grid = (block && config.gridOf(block)) ?? null;
+  SELECTORS = config ? Object.fromEntries(config.names().map((n) => [n, config.selector(n)])) : {};
   if (!grid) return;
   grid.setAttribute("data-mk-grid", "");
   for (const selector of Object.values(SELECTORS)) {
@@ -622,7 +637,7 @@ wide.addEventListener("change", () => {
 
 function saveLayout(placed) {
   for (const [name, { x, y, w, h }] of Object.entries(placed)) layout[name] = { x, y, w, h };
-  localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  localStorage.setItem(TILE_PAGES[page].key, JSON.stringify(layout));
 }
 
 function setEditing(editing) {
@@ -640,7 +655,7 @@ function setEditing(editing) {
 
 function resetLayout() {
   layout = null;
-  localStorage.removeItem(LAYOUT_KEY);
+  if (page) localStorage.removeItem(TILE_PAGES[page].key);
   setEditing(false);
 }
 
@@ -836,11 +851,9 @@ settings.addEventListener("toggle", () => {
 
 // --- Profils -------------------------------------------------------------
 
-// Projets et examens validés : lus sur sa page Skills, comme l'intra l'affiche.
+// Projets et examens validés : lus sur la page Skills (la tienne sur /me), comme l'intra l'affiche.
 // Aucune requête sur l'autre étudiant, et rien de lui n'est gardé après la page.
-const PROFILE_HIDDEN_KEY = "42monkey-profile-hidden";
-const PROFILE_SIZES_KEY = "42monkey-profile-sizes"; // { bloc: hauteur en px }
-const PROFILE_SPLIT_KEY = "42monkey-profile-split"; // largeur de la colonne de gauche, en %
+const PROFILE_HIDDEN_KEYS = { me: "42monkey-me-hidden", profile: "42monkey-profile-hidden" };
 const ME_URL = "https://groxy.prod.42.tech/groxy/me";
 const SKILL_DATE = /^\d{1,2}\s+\S+\s+\d{4}$/; // « 7 Dec 2026 » : sans date, la compétence n'est pas acquise
 const POOL_NAME = /piscine|^(c|shell)\s?\d{2}\b|^rush\s?\d{2}|^bsq$|^exam\s?0\d|final exam/i;
@@ -921,6 +934,12 @@ function loadSkills(href, crumb) {
 
 let myLoginPromise = null;
 const myLogin = () => (myLoginPromise ??= fetchJson(ME_URL).then((me) => String(me.username ?? "").toLowerCase()));
+
+let mine = null;
+const myActivities = () => (mine ??= loadSkills("/student/me/skills", "/student/me").catch((error) => {
+  mine = null;
+  throw error;
+}));
 
 const peers = new Map(); // login -> promesse, le temps de la page
 function peerActivities(login) {
@@ -1128,24 +1147,28 @@ function renderActivities(acts) {
   return nodes;
 }
 
+// login null : ton propre profil (/student/me).
 async function runCompare(login) {
+  const target = login ?? "/me";
   compare.hidden = false;
   compareCard.replaceChildren(el("p", MUTED, "Chargement…"));
   try {
-    if (await myLogin().catch(() => "") === login.toLowerCase()) {
+    if (login && await myLogin().catch(() => "") === login.toLowerCase()) {
       compare.hidden = true;
       return;
     }
-    const acts = await peerActivities(login);
-    if (compareFor === login) compareCard.replaceChildren(...renderActivities(acts));
+    const acts = await (login ? peerActivities(login) : myActivities());
+    if (compareFor !== target) return;
+    compareCard.replaceChildren(...renderActivities(acts));
   } catch (error) {
     console.error("[42monkey] projets :", error);
-    if (compareFor === login) compareCard.replaceChildren(el("p", MUTED, `Indisponible (${error.message}). Recharge la page.`));
+    if (compareFor === target) compareCard.replaceChildren(el("p", MUTED, `Indisponible (${error.message}). Recharge la page.`));
   }
   scheduleProfile();
+  scheduleTiles();
 }
 
-// Blocs masqués et tailles : tout passe par le CSS, les blocs de React ne sont jamais déplacés.
+// Blocs masqués : tout passe par le CSS, les blocs de React ne sont jamais déplacés.
 const loadJson = (key, fallback) => {
   try {
     return JSON.parse(localStorage.getItem(key)) ?? fallback;
@@ -1153,9 +1176,8 @@ const loadJson = (key, fallback) => {
     return fallback;
   }
 };
-const pHidden = new Set(loadJson(PROFILE_HIDDEN_KEY, []));
-const pSizes = loadJson(PROFILE_SIZES_KEY, {});
-let pSplit = loadJson(PROFILE_SPLIT_KEY, null);
+let pKind = null; // "me", "profile" ou null
+let pHidden = new Set();
 const pStyle = el("style");
 
 const blockSelector = (name) => name === "hero" ? "main .animate-enter"
@@ -1169,27 +1191,21 @@ function profileLogin() {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+function profileKind() {
+  if (/^\/student\/me\/?$/.test(location.pathname)) return "me";
+  return profileLogin() ? "profile" : null;
+}
+
 function applyProfile() {
   let css = "";
   for (const name of pHidden) css += `html[data-mk-profile] ${blockSelector(name)} { display: none !important; }\n`;
-  for (const [name, height] of Object.entries(pSizes)) {
-    const selector = `html[data-mk-profile] ${blockSelector(name)}`;
-    css += `${selector} { height: ${height}px !important; }
-${selector} > :last-child { flex: 1 1 auto !important; min-height: 0 !important; overflow: auto !important; }\n`;
-  }
   pStyle.textContent = css;
-  root.toggleAttribute("data-mk-split", pSplit !== null);
-  if (pSplit !== null) {
-    root.style.setProperty("--mk-split-l", `${pSplit}fr`);
-    root.style.setProperty("--mk-split-r", `${100 - pSplit}fr`);
-  }
   scheduleProfile();
+  scheduleTiles();
 }
 
 function saveProfile() {
-  localStorage.setItem(PROFILE_HIDDEN_KEY, JSON.stringify([...pHidden]));
-  localStorage.setItem(PROFILE_SIZES_KEY, JSON.stringify(pSizes));
-  localStorage.setItem(PROFILE_SPLIT_KEY, JSON.stringify(pSplit));
+  if (pKind) localStorage.setItem(PROFILE_HIDDEN_KEYS[pKind], JSON.stringify([...pHidden]));
 }
 
 // Une colonne dont tous les blocs sont masqués laisse toute la largeur à l'autre.
@@ -1215,106 +1231,29 @@ function scheduleProfile() {
 }
 
 function mountProfile() {
-  const login = profileLogin();
-  root.toggleAttribute("data-mk-profile", Boolean(login));
-  if (!login) {
+  const kind = profileKind();
+  root.toggleAttribute("data-mk-profile", Boolean(kind));
+  if (kind !== pKind) {
+    pKind = kind;
+    pHidden = new Set(kind ? loadJson(PROFILE_HIDDEN_KEYS[kind], []) : []);
+    applyProfile();
+  }
+  if (!kind) {
     compare.remove();
     compareFor = null;
-    if (root.hasAttribute("data-mk-presize")) setResizing(false);
     return;
   }
   if (!pStyle.isConnected) style.after(pStyle);
-  if (document.body && !psettings.isConnected) document.body.append(psettings, pEditBar);
+  if (document.body && !psettings.isConnected) document.body.append(psettings);
+  const login = profileLogin();
   const left = profileGrid()?.firstElementChild;
   if (left && compare.parentElement !== left) left.prepend(compare);
-  if (left && compareFor !== login) {
-    compareFor = login;
+  if (left && compareFor !== (login ?? "/me")) {
+    compareFor = login ?? "/me";
     runCompare(login);
   }
   layoutProfile();
 }
-
-// Redimensionner : le coin d'un bloc règle sa hauteur et, en largeur, celle des colonnes.
-let resize = null;
-const resizable = () => [...document.querySelectorAll("main [data-arrange-block], #mk-compare")]
-  .filter((node) => node.getClientRects().length);
-
-function setResizing(on) {
-  root.toggleAttribute("data-mk-presize", on);
-  resize = null;
-}
-
-function cornerHit(event) {
-  if (!root.hasAttribute("data-mk-presize") || !root.hasAttribute("data-mk-profile")) return null;
-  for (const node of resizable()) {
-    const rect = node.getBoundingClientRect();
-    const dx = event.clientX - rect.right;
-    const dy = event.clientY - rect.bottom;
-    if (dx > -24 && dx < 8 && dy > -24 && dy < 8) return { node, rect };
-  }
-  return null;
-}
-
-document.addEventListener("pointerdown", (event) => {
-  const hit = event.button === 0 && cornerHit(event);
-  if (!hit) return;
-  event.preventDefault();
-  event.stopPropagation();
-  const grid = profileGrid();
-  const [left, right] = [...(grid?.children ?? [])].filter((n) => n.tagName === "SECTION");
-  const twoCols = Boolean(left && right && !grid.hasAttribute("data-mk-onecol") && wide.matches);
-  resize = {
-    ...hit, name: blockName(hit.node), x: event.clientX, y: event.clientY, pointerId: event.pointerId,
-    twoCols, isLeft: left?.contains(hit.node),
-    leftWidth: left?.getBoundingClientRect().width, total: twoCols ? left.getBoundingClientRect().width + right.getBoundingClientRect().width : 0,
-  };
-}, true);
-
-document.addEventListener("pointermove", (event) => {
-  if (event.pointerId !== resize?.pointerId) return;
-  const dx = event.clientX - resize.x;
-  const dy = event.clientY - resize.y;
-  if (Math.abs(dy) > 4) pSizes[resize.name] = Math.max(80, Math.round(resize.rect.height + dy));
-  if (resize.twoCols && Math.abs(dx) > 8) {
-    const width = resize.leftWidth + (resize.isLeft ? dx : -dx);
-    pSplit = Math.round(clamp((width / resize.total) * 100, 25, 80));
-  }
-  applyProfile();
-}, true);
-
-for (const type of ["pointerup", "pointercancel"]) {
-  document.addEventListener(type, (event) => {
-    if (event.pointerId !== resize?.pointerId) return;
-    resize = null;
-    saveProfile();
-  }, true);
-}
-
-// Double-clic sur le coin : la hauteur suit de nouveau le contenu.
-document.addEventListener("dblclick", (event) => {
-  const hit = cornerHit(event);
-  if (!hit) return;
-  delete pSizes[blockName(hit.node)];
-  saveProfile();
-  applyProfile();
-}, true);
-
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && root.hasAttribute("data-mk-presize")) setResizing(false);
-});
-
-const pEditBar = el("div");
-pEditBar.id = "mk-peditbar";
-pEditBar.append(
-  "Tire le coin d'un bloc pour le redimensionner",
-  button("Réinitialiser", () => {
-    for (const name of Object.keys(pSizes)) delete pSizes[name];
-    pSplit = null;
-    saveProfile();
-    applyProfile();
-  }),
-  button("Terminé", () => setResizing(false), "mk-done"),
-);
 
 // ⚙ des profils : la liste suit les blocs de la page affichée.
 const psettings = el("details");
@@ -1353,9 +1292,9 @@ psettings.addEventListener("toggle", () => {
     el("p", "", "Blocs affichés"),
     ...profileToggles(),
     el("hr"),
-    button("Redimensionner", () => {
+    button("Réorganiser", () => {
       psettings.open = false;
-      setResizing(true);
+      setEditing(true);
     }),
   );
 });
