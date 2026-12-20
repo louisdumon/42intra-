@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         42monkey
 // @namespace    42monkey
-// @version      1.7.0
+// @version      1.8.0
 // @description  Masque des blocs de l'accueil de l'intra 42 et ajoute présence, ratio de reviews, tuiles et thèmes. Sur les profils : projets et examens validés, blocs masquables et redimensionnables.
 // @updateURL    https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
@@ -132,6 +132,24 @@ html:is([data-mk-hide~="left-column"], [data-mk-hide~="right-column"])
 }
 .mk-module .mk-muted { opacity: 0.65; }
 .mk-module .mk-total { font-size: 2rem; font-weight: 700; line-height: 1.2; }
+.mk-module .mk-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.mk-module .mk-row button {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.mk-module .mk-row button[aria-expanded="true"] { background: color-mix(in srgb, currentColor 12%, transparent); }
+#mk-history { max-height: 20rem; margin-top: 0.5rem; overflow: auto; }
+#mk-history h3 { margin: 0.5rem 0 0.25rem; font-size: 0.75rem; font-weight: 700; }
+#mk-history ul { margin: 0; padding: 0; list-style: none; }
+#mk-history li { display: flex; gap: 0.5rem; padding: 0.25rem 0; font-size: 0.8125rem; }
+#mk-history li > :nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mk-history a { color: inherit; font-weight: 700; text-decoration: underline; }
 
 #mk-settings, #mk-psettings { position: fixed; right: 16px; bottom: 16px; z-index: 50; color: #fff; font-size: 14px; }
 html:not(:has([data-tour="home-wins"])) #mk-settings { display: none; }
@@ -263,6 +281,11 @@ html[data-mk-profile] [data-mk-onecol] { grid-template-columns: minmax(0, 1fr) !
 
 const ATTENDANCE_URL = "https://groxy.prod.42.tech/chronos2/learners/attendances/me";
 const REVIEWS_URL = "https://groxy.prod.42.tech/adventure/student/me/reviews/done";
+const SLOTS_URL = "https://groxy.prod.42.tech/almanach/student/slots";
+const USERS_URL = "https://groxy.prod.42.tech/whois/v1/public/user";
+const ATTEMPTS_URL = "https://groxy.prod.42.tech/adventure/student/me/attempts/projects";
+const PROGRAMS_URL = "https://groxy.prod.42.tech/interchange/student/me";
+const SESSIONS_URL = "https://groxy.prod.42.tech/adventure/student/me/sessions";
 const CURSUS_START = Date.parse("2026-11-09T00:00:00+01:00"); // les reviews d'avant (piscine) sont ignorées
 const REFRESH_MS = 5 * 60 * 1000;
 const LEFT = ["coming-up", "suggestions", "wip"];
@@ -423,13 +446,157 @@ function renderReviews({ given, received }) {
   const ratio = received.length
     ? (given.length / received.length).toLocaleString("fr", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     : "—";
+  const row = el("div", "mk-row");
+  row.append(el("p", "mk-total", ratio), historyButton);
   return [
-    el("p", "mk-total", ratio),
+    row,
     el("p", "mk-muted", `Données : ${given.length} · Reçues : ${received.length} (hors piscine)`),
   ];
 }
 
 const reviews = createModule("reviews", loadReviews, renderReviews);
+
+// Historique : l'API du ratio ne donne que des dates. Les reviews données viennent du calendrier,
+// les reçues des tentatives de chaque projet. Chargé seulement à l'ouverture.
+const historyBox = el("div");
+historyBox.id = "mk-history";
+historyBox.hidden = true;
+const historyButton = button("Historique", toggleHistory);
+historyButton.setAttribute("aria-expanded", "false");
+reviews.card.append(historyBox);
+let historyLoadedAt = 0;
+
+const unique = (values) => [...new Set(values.filter(Boolean))];
+
+// Appelle l'API par paquets pour ne pas dépasser la taille d'une adresse.
+function fetchBatches(ids, size, urlOf) {
+  const batches = [];
+  for (let i = 0; i < ids.length; i += size) batches.push(ids.slice(i, i + size));
+  return Promise.all(batches.map((batch) => fetchJson(urlOf(batch))));
+}
+
+// Le calendrier de l'intra ne remonte pas avant le 7 décembre 2026.
+async function loadGiven() {
+  const step = 90 * 24 * 3600 * 1000; // fenêtre utilisée par l'intra
+  const now = Date.now();
+  const windows = [];
+  for (let from = CURSUS_START; from < now; from += step) {
+    const query = new URLSearchParams({
+      from: new Date(from).toISOString(),
+      to: new Date(Math.min(from + step, now)).toISOString(),
+    });
+    windows.push(fetchJson(`${SLOTS_URL}?${query}`));
+  }
+  // Un créneau à cheval sur deux fenêtres est renvoyé deux fois.
+  const slots = new Map();
+  for (const { slots: found } of await Promise.all(windows)) {
+    for (const slot of found) slots.set(slot["slot-id"], slot);
+  }
+  return [...slots.values()]
+    .filter((slot) => slot.type === "review" && slot.finished && slot["my-role"] === "owner")
+    .map((slot) => {
+      const participants = slot.participants ?? [];
+      return {
+        date: new Date(slot["start-at"]),
+        attempt: participants.map((p) => p.metadata?.["attempt-id"]).find(Boolean),
+        people: unique(participants.map((p) => p["user-id"])),
+      };
+    });
+}
+
+async function loadReceived() {
+  const programs = (await fetchJson(`${PROGRAMS_URL}/programs`))
+    .filter((p) => !p.end_at || Date.parse(p.end_at) >= CURSUS_START);
+  const perProgram = await Promise.all(programs.map(async ({ session_id: session }) => {
+    const { program } = await fetchJson(`${PROGRAMS_URL}/program/${session}`);
+    const projects = unique([
+      ...(program.user_modules ?? []).flatMap((m) => m.projects ?? []),
+      ...(program.other_activities ?? []),
+      ...(program.outside_projects ?? []),
+    ].filter((p) => p.status !== "LOCKED").map((p) => p.project_id));
+    return Promise.all(projects.map((id) => optional(fetchJson(`${SESSIONS_URL}/${session}/projects/${id}`))));
+  }));
+  return perProgram.flat().flatMap(({ project, attempts }) => (attempts ?? [])
+    .flatMap((attempt) => attempt.review_steps ?? [])
+    .filter((step) => step.method_type === "review" && step.reviewer_id && ["VALIDATED", "FAILED"].includes(step.action))
+    .map((step) => ({ date: new Date(step.created_at), people: [step.reviewer_id], project: project?.name })));
+}
+
+// Une donnée secondaire absente n'empêche pas d'afficher le reste.
+const optional = (promise) => promise.catch((error) => {
+  console.error("[42monkey] historique :", error);
+  return {};
+});
+
+async function loadHistory() {
+  const [given, received, done] = await Promise.all([loadGiven(), loadReceived(), loadReviews()]);
+  const entries = [...given, ...received];
+  const [users, projects] = await Promise.all([
+    optional(fetchBatches(unique(entries.flatMap((e) => e.people)), 100,
+      (ids) => `${USERS_URL}?ids=${ids.map(encodeURIComponent).join(",")}`).then((found) => Object.assign({}, ...found))),
+    optional(fetchBatches(unique(given.map((e) => e.attempt)), 50,
+      (ids) => `${ATTEMPTS_URL}?${ids.map((id) => `attempt-id=${encodeURIComponent(id)}`).join("&")}`)
+      .then((found) => Object.fromEntries(found.flatMap((p) => p.attempts ?? []).map((a) => [a["attempt-id"], a["project-name"]])))),
+  ]);
+  const finish = (list) => list
+    .filter((entry) => entry.date >= CURSUS_START)
+    .sort((a, b) => b.date - a.date)
+    .map((entry) => ({
+      ...entry,
+      people: entry.people.map((id) => users[id]?.username),
+      project: entry.project ?? projects[entry.attempt] ?? "",
+    }));
+  return { given: finish(given), received: finish(received), done };
+}
+
+// total : nombre compté par le ratio, pour signaler les reviews que l'intra ne détaille plus.
+function historyList(title, entries, total) {
+  const list = el("ul");
+  for (const { date, people, project } of entries) {
+    const names = el("span");
+    (people.length ? people : [null]).forEach((login, i) => {
+      if (i) names.append(", ");
+      if (!login) return names.append("Inconnu");
+      const link = el("a", "", login);
+      link.href = `/student/users/${encodeURIComponent(login)}`;
+      names.append(link);
+    });
+    const projectNode = el("span", "mk-muted", project);
+    projectNode.title = project;
+    const when = el("time", "mk-muted", date.toLocaleDateString("fr", { day: "numeric", month: "short" }));
+    when.dateTime = date.toISOString();
+    when.title = date.toLocaleString("fr", { dateStyle: "full", timeStyle: "short" });
+    const item = el("li");
+    item.append(names, projectNode, when);
+    list.append(item);
+  }
+  const missing = total - entries.length;
+  return [
+    el("h3", "", `${title} (${Math.max(total, entries.length)})`),
+    list,
+    ...(missing > 0 ? [el("p", "mk-muted", `${missing} sans détail : l'intra ne donne plus le nom.`)] : []),
+    ...(total || entries.length ? [] : [el("p", "mk-muted", "Aucune")]),
+  ];
+}
+
+async function toggleHistory() {
+  historyBox.hidden = !historyBox.hidden;
+  historyButton.setAttribute("aria-expanded", String(!historyBox.hidden));
+  if (historyBox.hidden || Date.now() - historyLoadedAt < REFRESH_MS) return;
+  historyLoadedAt = Date.now();
+  if (!historyBox.querySelector("h3")) historyBox.replaceChildren(el("p", "mk-muted", "Chargement…"));
+  try {
+    const { given, received, done } = await loadHistory();
+    historyBox.replaceChildren(
+      ...historyList("J'ai review", given, done.given.length),
+      ...historyList("M'ont review", received, done.received.length),
+    );
+  } catch (error) {
+    historyLoadedAt = 0; // rouvrir relance le chargement
+    console.error("[42monkey] historique :", error);
+    historyBox.replaceChildren(el("p", "mk-muted", `Historique indisponible (${error.message}).`));
+  }
+}
 
 // --- Tuiles --------------------------------------------------------------
 
