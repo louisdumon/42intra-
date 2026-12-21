@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         42monkey
 // @namespace    42monkey
-// @version      1.8.0
-// @description  Masque des blocs de l'accueil de l'intra 42 et ajoute présence, ratio de reviews, tuiles et thèmes. Sur les profils : projets et examens validés, blocs masquables et redimensionnables.
+// @version      1.9.0
+// @description  Masque des blocs de l'accueil de l'intra 42 et ajoute présence, ratio de reviews, tuiles et thèmes. Remplace Campus par une carte des clusters. Sur les profils : projets et examens validés, blocs masquables et redimensionnables.
 // @updateURL    https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @match        https://intra.42.tech/*
@@ -277,6 +277,101 @@ html:not([data-mk-profile]) #mk-psettings { display: none; }
 }
 html[data-mk-profile] [data-mk-empty] { display: none !important; }
 html[data-mk-profile] [data-mk-onecol] { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* Clusters : l'entrée du menu prend la place de Campus, data-mk-clusters est posé sur <html> par mountClusters() */
+li:has(+ #mk-nav-clusters) { display: none !important; }
+html[data-mk-clusters] main > :not(#mk-clusters),
+html[data-mk-clusters] :is(#mk-settings, #mk-psettings) { display: none !important; }
+html[data-mk-clusters] aside li:not(#mk-nav-clusters) a:is([aria-current="page"], [data-status="active"]) {
+  background: transparent !important;
+  font-weight: 400 !important;
+}
+#mk-clusters {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: min(100%, 110rem);
+  margin-inline: auto;
+  padding: 0 1.5rem 2rem;
+}
+#mk-clusters input {
+  width: 200px;
+  margin-inline-start: auto;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+#mk-clusters .mk-you { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--color-green-500, #22c55e) 22%, transparent); font-weight: 600; }
+#mk-clusters .mk-occupancy { flex: 0 1 160px; height: 6px; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, currentColor 12%, transparent); }
+#mk-clusters .mk-occupancy > i { display: block; height: 100%; background: var(--color-brand-500, #6388e3); }
+#mk-clusters .mk-dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; vertical-align: middle; }
+#mk-clusters .mk-plan {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+#mk-clusters .mk-plan.mk-grabbing { cursor: grabbing; }
+#mk-clusters .mk-plan.mk-grabbing .mk-seat { pointer-events: none; }
+#mk-clusters .mk-seats { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+#mk-clusters .mk-planzoom { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; flex-direction: column; gap: 4px; }
+#mk-clusters .mk-planzoom button {
+  width: 30px;
+  height: 30px;
+  border: 1px solid #ffffff33;
+  border-radius: 6px;
+  background: var(--color-brand-900, #0a1e41);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+#mk-clusters .mk-planzoom button:hover { border-color: var(--color-brand-500, #6388e3); }
+#mk-clusters .mk-seat {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: inherit;
+  font: 600 9px var(--font-mono, ui-monospace, monospace);
+  text-decoration: none;
+}
+#mk-clusters .mk-seat > span { opacity: 0.35; }
+#mk-clusters .mk-seat > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#mk-clusters .mk-seat > b {
+  position: absolute;
+  inset: auto 0 0;
+  overflow: hidden;
+  background: #0000008c;
+  color: #fff;
+  font-size: 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+#mk-clusters .mk-taken {
+  border-color: color-mix(in srgb, var(--color-brand-500, #6388e3) 70%, transparent);
+  background: color-mix(in srgb, var(--color-brand-500, #6388e3) 30%, transparent);
+  cursor: pointer;
+}
+#mk-clusters .mk-taken:hover { z-index: 1; box-shadow: 0 4px 14px #00000059; transform: scale(1.15); }
+#mk-clusters .mk-mine { border: 2px solid var(--color-green-500, #22c55e); }
+#mk-clusters .mk-hit { z-index: 2; outline: 3px solid var(--color-amber-400, #fbbf24); outline-offset: 1px; }
 `;
 
 const ATTENDANCE_URL = "https://groxy.prod.42.tech/chronos2/learners/attendances/me";
@@ -1099,8 +1194,12 @@ function loadSkills(href, crumb) {
   });
 }
 
-let myLoginPromise = null;
-const myLogin = () => (myLoginPromise ??= fetchJson(ME_URL).then((me) => String(me.username ?? "").toLowerCase()));
+let mePromise = null;
+const fetchMe = () => (mePromise ??= fetchJson(ME_URL).catch((error) => {
+  mePromise = null;
+  throw error;
+}));
+const myLogin = () => fetchMe().then((me) => String(me.username ?? "").toLowerCase());
 
 let mine = null;
 const myActivities = () => (mine ??= loadSkills("/student/me/skills", "/student/me").catch((error) => {
@@ -1466,6 +1565,389 @@ psettings.addEventListener("toggle", () => {
   );
 });
 
+// --- Clusters ------------------------------------------------------------
+
+// Carte des postes, d'après Intra+ de SyanCode :
+// https://gist.github.com/SyanCode/937a019be36ad02eab17a813a9e3e675
+const TARDIS_URL = "https://groxy.prod.42.tech/tardis/campuses";
+const PICTURES_URL = "https://groxy.prod.42.tech/whois/v1/user";
+const CLUSTERS_HASH = "#clusters";
+const CLUSTERS_STALE_MS = 45 * 1000; // rouvrir la page recharge au-delà
+const CLUSTERS_REFRESH_MS = 2 * 60 * 1000;
+const SEAT = 38; // px
+const SEAT_STEP = 44; // px
+const NAV_LINK = "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-start text-sm min-h-9 outline-none transition-colors hover:bg-black/5 dark:hover:bg-white/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
+const NAV_IDLE = "text-brand-900/70 dark:text-white/80";
+const NAV_ACTIVE = "bg-black/5 font-medium text-brand-950 dark:bg-white/8 dark:text-white";
+const CARD = "flex flex-col border bg-white/4 text-brand-950 border-brand-900/20 dark:text-white dark:border-white/8 w-full rounded-xs rounded-ss-3xl overflow-hidden";
+const BUTTON = "inline-flex items-center justify-center whitespace-nowrap select-none font-medium uppercase tracking-wide rounded-button border hover:cursor-pointer bg-(--btn-light-bg) border-(--btn-light-border) text-(--btn-light-text) hover:bg-(--btn-light-hover-bg) hover:border-(--btn-light-hover-border) hover:text-(--btn-light-hover-text) h-7 px-2 text-xs";
+
+function gridIcon(size) {
+  const icon = svg("svg", {
+    width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+    "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true",
+  });
+  icon.append(
+    svg("rect", { width: 18, height: 18, x: 3, y: 3, rx: 2 }),
+    svg("path", { d: "M3 9h18M3 15h18M9 3v18M15 3v18" }),
+  );
+  return icon;
+}
+
+function lightButton(text, onClick) {
+  const node = button(text, onClick, BUTTON);
+  node.dataset.color = "neutral";
+  node.dataset.variant = "light";
+  return node;
+}
+
+// Le plan donne la position des postes, la présence dit qui y est assis.
+async function loadClusters() {
+  const me = await fetchMe();
+  const campus = me.campuses?.map((c) => c?.id ?? c?.slug ?? c)[0];
+  if (!campus) throw new Error("campus inconnu");
+  const base = `${TARDIS_URL}/${encodeURIComponent(campus)}`;
+  const layouts = Object.entries(await fetchJson(`${base}/layouts`)).filter(([, l]) => l?.seats?.length);
+  const clusters = await Promise.all(layouts.map(async ([id, { name, seats }]) => {
+    const presence = await optional(fetchJson(`${base}/clusters/${encodeURIComponent(id)}/presence`));
+    return {
+      id,
+      name: name || id.toUpperCase(),
+      known: Boolean(presence.seats),
+      seats: seats.map(({ host, x, y }) => {
+        const taken = presence.seats?.[host];
+        return { host, x, y, user: taken?.state === "on" ? taken.user : null };
+      }),
+    };
+  }));
+  clusters.sort((a, b) => a.id.localeCompare(b.id, "fr", { numeric: true }));
+  return { login: String(me.username ?? "").toLowerCase(), campus, clusters };
+}
+
+// Une rangée tous les pas, allées réduites à 1,6 pas au plus.
+function compactAxis(values, unit) {
+  const positions = new Map();
+  let position = 0;
+  let previous = null;
+  let anchor = null;
+  for (const value of [...new Set(values)].sort((a, b) => a - b)) {
+    if (anchor === null) anchor = value;
+    if (value - anchor > unit * 0.35) {
+      position += Math.min((value - previous) / unit, 1.6);
+      anchor = value;
+    }
+    positions.set(value, position);
+    previous = value;
+  }
+  return positions;
+}
+
+// Plan à l'horizontale (r1 à gauche), retourné verticalement : s1 en bas.
+function seatPositions(seats) {
+  const span = (values) => Math.max(...values) - Math.min(...values);
+  const upright = span(seats.map((s) => s.y)) > span(seats.map((s) => s.x));
+  const points = seats.map(({ x, y }) => (upright ? { x: y, y: x } : { x, y }));
+  const nearest = points
+    .map((p, i) => Math.min(...points.map((q, j) => (i === j ? Infinity : Math.hypot(p.x - q.x, p.y - q.y)))))
+    .sort((a, b) => a - b)[Math.floor(points.length / 2)];
+  const unit = Number.isFinite(nearest) && nearest > 0 ? nearest : 1;
+  const xs = compactAxis(points.map((p) => p.x), unit);
+  const ys = compactAxis(points.map((p) => p.y), unit);
+  const bottom = Math.max(...ys.values());
+  const placed = points.map((p) => ({ x: xs.get(p.x) * SEAT_STEP + 8, y: (bottom - ys.get(p.y)) * SEAT_STEP + 8 }));
+  return {
+    placed,
+    width: Math.max(...placed.map((p) => p.x)) + SEAT + 8,
+    height: bottom * SEAT_STEP + SEAT + 16,
+  };
+}
+
+const loginOf = (seat) => String(seat.user?.username ?? "").toLowerCase();
+
+function seatNode(seat, { x, y }, me) {
+  const login = loginOf(seat);
+  const node = el("a", "mk-seat");
+  node.style.cssText = `left:${x}px;top:${y}px;width:${SEAT}px;height:${SEAT}px`;
+  node.title = `${seat.host} · ${login || "libre"}`;
+  node.dataset.host = seat.host.toLowerCase();
+  node.draggable = false; // sinon glisser le plan emporte le lien
+  if (!login) {
+    node.append(el("span", "", seat.host.match(/r\d+[sp]\d+$/i)?.[0] ?? seat.host));
+    return node;
+  }
+  node.classList.add("mk-taken");
+  node.classList.toggle("mk-mine", login === me);
+  node.href = `/student/users/${encodeURIComponent(login)}`;
+  const picture = el("img");
+  picture.alt = "";
+  picture.loading = "lazy";
+  picture.draggable = false;
+  picture.addEventListener("error", () => picture.remove());
+  picture.src = seat.user.profilePictureUrl || `${PICTURES_URL}/${encodeURIComponent(seat.user.id)}/picture`;
+  node.append(picture, el("b", "", login.slice(0, 9)));
+  return node;
+}
+
+const planViews = new Map(); // cluster -> { x, y, z }, gardé entre deux actualisations
+
+// Molette, boutons ou pincement pour zoomer, glisser pour se déplacer.
+function planNode(cluster, me) {
+  const { placed, width, height } = seatPositions(cluster.seats);
+  const plan = el("div", "mk-plan");
+  const seats = el("div", "mk-seats");
+  seats.style.cssText = `width:${width}px;height:${height}px`;
+  seats.append(...cluster.seats.map((seat, i) => seatNode(seat, placed[i], me)));
+
+  let view = planViews.get(cluster.id);
+  const apply = () => { seats.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`; };
+  const move = (next) => {
+    view = next;
+    planViews.set(cluster.id, view);
+    apply();
+  };
+  // Sans zoom choisi, le plan suit la largeur de la page.
+  const fit = () => {
+    if (!plan.clientWidth) return;
+    const free = plan.clientWidth - 48; // place des boutons de zoom
+    const z = clamp(free / width, 0.7, 1.6);
+    plan.style.height = `${Math.round(clamp(height * z + 12, 140, Math.max(140, innerHeight * 0.75)))}px`;
+    if (planViews.has(cluster.id)) return apply();
+    view = {
+      z,
+      x: Math.max(0, (free - width * z) / 2),
+      y: Math.max(6, (plan.clientHeight - height * z) / 2),
+    };
+    apply();
+  };
+  const zoomAt = (factor, x, y) => {
+    const z = clamp(view.z * factor, 0.2, 5);
+    const ratio = z / view.z;
+    move({ z, x: x - (x - view.x) * ratio, y: y - (y - view.y) * ratio });
+  };
+  const zoomButton = (text, title, onClick) => {
+    const node = button(text, onClick);
+    node.title = title;
+    return node;
+  };
+  const zoomCenter = (factor) => zoomAt(factor, plan.clientWidth / 2, plan.clientHeight / 2);
+  const zoom = el("div", "mk-planzoom");
+  zoom.append(
+    zoomButton("+", "Zoomer", () => zoomCenter(1.25)),
+    zoomButton("−", "Dézoomer", () => zoomCenter(0.8)),
+    zoomButton("⤢", "Taille d'origine", () => {
+      planViews.delete(cluster.id);
+      fit();
+    }),
+  );
+
+  plan.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const rect = plan.getBoundingClientRect();
+    zoomAt(Math.exp(-event.deltaY * (event.deltaMode ? 0.05 : 0.0015)), event.clientX - rect.left, event.clientY - rect.top);
+  }, { passive: false });
+
+  const pointers = new Map();
+  let pinch = null;
+  let moved = 0;
+  plan.addEventListener("pointerdown", (event) => {
+    if (event.button || event.target.closest(".mk-planzoom")) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    pinch = null;
+    moved = 0;
+  });
+  plan.addEventListener("pointermove", (event) => {
+    const previous = pointers.get(event.pointerId);
+    if (!previous) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const dx = event.clientX - previous.x;
+    const dy = event.clientY - previous.y;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (moved <= 5) return; // un clic qui tremble reste un clic
+    plan.classList.add("mk-grabbing");
+    plan.setPointerCapture(event.pointerId);
+    if (pointers.size < 2) return move({ ...view, x: view.x + dx, y: view.y + dy });
+    const [a, b] = [...pointers.values()];
+    const rect = plan.getBoundingClientRect();
+    const distance = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch) zoomAt(distance / pinch, (a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top);
+    pinch = distance;
+  });
+  // pointerleave : souris relâchée hors du plan avant que le glissement ne commence
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+    plan.addEventListener(type, (event) => {
+      pointers.delete(event.pointerId);
+      pinch = null;
+      if (!pointers.size) setTimeout(() => plan.classList.remove("mk-grabbing"));
+    });
+  }
+
+  plan.append(zoom, seats);
+  new ResizeObserver(fit).observe(plan);
+  return plan;
+}
+
+const clusters = el("div");
+clusters.id = "mk-clusters";
+const clustersSubtitle = el("p", MUTED, "Qui est assis où");
+const clustersSummary = el("div", "flex flex-wrap items-center gap-x-5 gap-y-2 text-sm");
+const clustersSearch = el("input");
+clustersSearch.type = "search";
+clustersSearch.placeholder = "Poste (ex. c1r3s5)…";
+clustersSearch.setAttribute("aria-label", "Chercher un poste");
+const clustersNotFound = el("p", MUTED);
+const clustersBody = el("div", "flex flex-col gap-4");
+let clustersData = null;
+let clustersAt = 0;
+let clustersLoading = false;
+
+{
+  const head = el("div", `${CARD} p-6`);
+  const row = el("div", "flex flex-wrap items-center gap-3");
+  const icon = el("div", "inline-flex size-12 items-center justify-center rounded-sm rounded-ss-xl bg-brand-900/6 dark:bg-white/8");
+  icon.append(gridIcon(24));
+  const titles = el("div", "flex flex-1 flex-col gap-1");
+  titles.append(el("h1", "font-mono text-3xl font-semibold tracking-tight", "Clusters"), clustersSubtitle);
+  row.append(icon, titles, lightButton("Fermer", closeClusters));
+  head.append(row);
+
+  const card = el("div", `${CARD} p-4 gap-3`);
+  const bar = el("div", "flex flex-wrap items-center gap-x-5 gap-y-2");
+  bar.append(clustersSummary, clustersSearch, lightButton("Actualiser", refreshClusters));
+  const legend = el("div", "flex flex-wrap gap-3 text-xs text-brand-900/70 dark:text-white/80");
+  for (const [text, color] of [["occupé", "var(--color-brand-500, #6388e3)"], ["toi", "var(--color-green-500, #22c55e)"]]) {
+    const entry = el("span");
+    const dot = el("i", "mk-dot");
+    dot.style.background = color;
+    entry.append(dot, text);
+    legend.append(entry);
+  }
+  legend.append(el("span", "", "Molette ou + / − pour zoomer, glisser pour te déplacer."));
+  card.append(bar, clustersNotFound, clustersBody, legend);
+  clusters.append(head, card);
+}
+
+const share = (part, total) => (total ? Math.round((100 * part) / total) : 0);
+
+// « <b>12</b>/100 occupés » : le nombre en gras, la suite normale.
+function countNode(count, text) {
+  const node = el("span", "text-sm");
+  node.append(el("b", "", String(count)), text);
+  return node;
+}
+
+function renderClusters() {
+  const { login, campus, clusters: list } = clustersData;
+  const seats = list.flatMap((c) => c.seats);
+  const taken = seats.filter((s) => s.user).length;
+  const mine = login && seats.find((s) => loginOf(s) === login);
+  clustersSubtitle.textContent = `Qui est assis où · ${campus.charAt(0).toUpperCase()}${campus.slice(1)} · un clic sur un poste ouvre le profil`;
+  clustersSummary.replaceChildren(countNode(taken, `/${seats.length} postes occupés (${share(taken, seats.length)} %)`));
+  if (mine) {
+    const you = el("span", "", "Toi : ");
+    you.append(el("span", "mk-you", mine.host));
+    clustersSummary.append(you);
+  }
+  clustersSummary.append(el("span", MUTED, `Mis à jour ${new Date(clustersAt).toLocaleTimeString("fr", { hour: "2-digit", minute: "2-digit" })}`));
+  clustersBody.replaceChildren(...list.map((cluster) => {
+    const count = cluster.seats.filter((s) => s.user).length;
+    const percent = share(count, cluster.seats.length);
+    const title = el("div", "flex items-baseline gap-3");
+    title.append(el("h3", "font-mono text-xl font-semibold", cluster.name));
+    if (cluster.known) {
+      const bar = el("span", "mk-occupancy");
+      const fill = el("i");
+      fill.style.width = `${percent}%`;
+      bar.append(fill);
+      title.append(countNode(count, `/${cluster.seats.length} occupés · ${percent} %`), bar);
+    } else {
+      title.append(el("span", MUTED, "présence indisponible"));
+    }
+    const box = el("div", "flex flex-col gap-2");
+    box.append(title, planNode(cluster, login));
+    return box;
+  }));
+  if (!list.length) clustersBody.append(el("p", MUTED, "Aucun cluster trouvé."));
+  searchSeat(false);
+}
+
+function searchSeat(scroll) {
+  const query = clustersSearch.value.trim().toLowerCase();
+  let first = null;
+  for (const node of clustersBody.querySelectorAll(".mk-seat")) {
+    const hit = Boolean(query) && node.dataset.host.includes(query);
+    node.classList.toggle("mk-hit", hit);
+    if (hit) first ??= node;
+  }
+  clustersNotFound.textContent = query && clustersData && !first ? `Aucun poste « ${query} ».` : "";
+  clustersNotFound.hidden = !clustersNotFound.textContent;
+  if (scroll) first?.closest(".mk-plan").scrollIntoView({ block: "center", behavior: "smooth" });
+}
+clustersSearch.addEventListener("input", () => searchSeat(true));
+searchSeat(false);
+
+async function refreshClusters() {
+  if (clustersLoading) return;
+  clustersLoading = true;
+  if (!clustersData) clustersBody.replaceChildren(el("p", MUTED, "Chargement…"));
+  try {
+    clustersData = await loadClusters();
+    clustersAt = Date.now();
+    renderClusters();
+  } catch (error) {
+    // Un plan déjà affiché reste en place, avec l'heure de sa dernière mise à jour.
+    console.error("[42monkey] clusters :", error);
+    if (!clustersData) clustersBody.replaceChildren(el("p", MUTED, `Clusters indisponibles (${error.message}).`));
+  } finally {
+    clustersLoading = false;
+  }
+}
+
+function closeClusters() {
+  history.pushState(history.state, "", location.pathname + location.search);
+  mountClusters();
+}
+
+const clustersNav = el("li");
+clustersNav.id = "mk-nav-clusters";
+const clustersLink = el("a");
+clustersLink.href = CLUSTERS_HASH;
+clustersLink.title = "Clusters : qui est assis où";
+{
+  const icon = el("span", "flex shrink-0");
+  icon.append(gridIcon(20));
+  clustersLink.append(icon, el("span", "min-w-0 flex-1 truncate sidebar-rail:sr-only", "Clusters"));
+  const row = el("div", "flex items-stretch gap-1");
+  row.append(clustersLink);
+  const box = el("div");
+  box.append(row);
+  clustersNav.append(box);
+}
+
+// La page vit derrière #clusters : celle de l'intra reste dessous, seulement masquée.
+function mountClusters() {
+  const campus = document.querySelector('aside a[href="/student/campus"]')?.closest("li");
+  if (campus && campus.nextElementSibling !== clustersNav) campus.after(clustersNav);
+  const main = document.querySelector("main");
+  const open = location.hash === CLUSTERS_HASH && Boolean(main);
+  clustersLink.className = `${NAV_LINK} ${open ? NAV_ACTIVE : NAV_IDLE}`;
+  if (open) clustersLink.setAttribute("aria-current", "page");
+  else clustersLink.removeAttribute("aria-current");
+  root.toggleAttribute("data-mk-clusters", open);
+  if (!open) return clusters.remove();
+  if (clusters.parentElement === main) return;
+  if (isEditing()) setEditing(false);
+  main.append(clusters);
+  main.scrollTop = 0;
+  if (Date.now() - clustersAt > CLUSTERS_STALE_MS) refreshClusters();
+}
+addEventListener("hashchange", mountClusters);
+addEventListener("popstate", mountClusters);
+// Un lien de l'intra vers la page déjà affichée dessous ne change que l'adresse.
+window.navigation?.addEventListener("currententrychange", mountClusters);
+setInterval(() => {
+  if (clusters.isConnected && !document.hidden) refreshClusters();
+}, CLUSTERS_REFRESH_MS);
+
 // --- Montage -------------------------------------------------------------
 
 const style = el("style");
@@ -1483,6 +1965,7 @@ function mount() {
   if (document.body && !settings.isConnected) document.body.append(settings, editBar);
   scheduleTiles();
   scheduleProfile();
+  mountClusters();
   const column = document.querySelector('[data-tour="home-todo"], [data-tour="home-wins"]')?.parentElement;
   if (!column || presence.section.parentElement === column) return;
   column.prepend(presence.section, reviews.section);
