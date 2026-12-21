@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         42monkey
 // @namespace    42monkey
-// @version      1.9.0
+// @version      1.9.1
 // @description  Masque des blocs de l'accueil de l'intra 42 et ajoute présence, ratio de reviews, tuiles et thèmes. Remplace Campus par une carte des clusters. Sur les profils : projets et examens validés, blocs masquables et redimensionnables.
 // @updateURL    https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/louisdumon/42intra-/main/42monkey.user.js
@@ -311,7 +311,6 @@ html[data-mk-clusters] aside li:not(#mk-nav-clusters) a:is([aria-current="page"]
 #mk-clusters .mk-you { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--color-green-500, #22c55e) 22%, transparent); font-weight: 600; }
 #mk-clusters .mk-occupancy { flex: 0 1 160px; height: 6px; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, currentColor 12%, transparent); }
 #mk-clusters .mk-occupancy > i { display: block; height: 100%; background: var(--color-brand-500, #6388e3); }
-#mk-clusters .mk-dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; vertical-align: middle; }
 #mk-clusters .mk-plan {
   position: relative;
   overflow: hidden;
@@ -1788,7 +1787,7 @@ function planNode(cluster, me) {
 
 const clusters = el("div");
 clusters.id = "mk-clusters";
-const clustersSubtitle = el("p", MUTED, "Qui est assis où");
+const clustersSubtitle = el("p", MUTED);
 const clustersSummary = el("div", "flex flex-wrap items-center gap-x-5 gap-y-2 text-sm");
 const clustersSearch = el("input");
 clustersSearch.type = "search";
@@ -1813,16 +1812,7 @@ let clustersLoading = false;
   const card = el("div", `${CARD} p-4 gap-3`);
   const bar = el("div", "flex flex-wrap items-center gap-x-5 gap-y-2");
   bar.append(clustersSummary, clustersSearch, lightButton("Actualiser", refreshClusters));
-  const legend = el("div", "flex flex-wrap gap-3 text-xs text-brand-900/70 dark:text-white/80");
-  for (const [text, color] of [["occupé", "var(--color-brand-500, #6388e3)"], ["toi", "var(--color-green-500, #22c55e)"]]) {
-    const entry = el("span");
-    const dot = el("i", "mk-dot");
-    dot.style.background = color;
-    entry.append(dot, text);
-    legend.append(entry);
-  }
-  legend.append(el("span", "", "Molette ou + / − pour zoomer, glisser pour te déplacer."));
-  card.append(bar, clustersNotFound, clustersBody, legend);
+  card.append(bar, clustersNotFound, clustersBody);
   clusters.append(head, card);
 }
 
@@ -1840,7 +1830,7 @@ function renderClusters() {
   const seats = list.flatMap((c) => c.seats);
   const taken = seats.filter((s) => s.user).length;
   const mine = login && seats.find((s) => loginOf(s) === login);
-  clustersSubtitle.textContent = `Qui est assis où · ${campus.charAt(0).toUpperCase()}${campus.slice(1)} · un clic sur un poste ouvre le profil`;
+  clustersSubtitle.textContent = `${campus.charAt(0).toUpperCase()}${campus.slice(1)} · un clic sur un poste ouvre le profil`;
   clustersSummary.replaceChildren(countNode(taken, `/${seats.length} postes occupés (${share(taken, seats.length)} %)`));
   if (mine) {
     const you = el("span", "", "Toi : ");
@@ -1911,7 +1901,7 @@ const clustersNav = el("li");
 clustersNav.id = "mk-nav-clusters";
 const clustersLink = el("a");
 clustersLink.href = CLUSTERS_HASH;
-clustersLink.title = "Clusters : qui est assis où";
+clustersLink.title = "Clusters";
 {
   const icon = el("span", "flex shrink-0");
   icon.append(gridIcon(20));
